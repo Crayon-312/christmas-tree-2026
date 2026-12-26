@@ -1,0 +1,3149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>星陨创世 · 3D 圣诞树盛放 (MVP Director's Cut)</title>
+  <style>
+    :root {
+      --accent: #ffd66b;
+      --accent-2: #ff9d3b;
+      --accent-glow: rgba(255, 214, 107, 0.52);
+      --glass-bg: rgba(8, 12, 24, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.16);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background-color: #02040a;
+      color: #fffaf0;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body.js-ready {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #gl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* 微信静态预览兜底提示（正常浏览器或微信打开 https 链接时 0ms 自动隐藏） */
+    .wechat-fallback {
+      position: relative;
+      z-index: 100;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 35%, #102244 0%, #03060e 75%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 22px;
+      text-align: center;
+    }
+
+    body.js-ready .wechat-fallback {
+      display: none !important;
+    }
+
+    .fallback-box {
+      max-width: 360px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 214, 107, 0.38);
+      border-radius: 16px;
+      padding: 18px;
+      color: rgba(255, 250, 240, 0.92);
+      font-size: 13.5px;
+      line-height: 1.75;
+      text-align: left;
+      margin-top: 14px;
+    }
+
+    .fallback-box b { color: #ffd66b; }
+
+    /* 电影级 2.35:1 宽银幕上下黑边（MVP 出场动画期间闭合，盛放定格后丝滑收起） */
+    .cinema-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 8.2vh;
+      max-height: 68px;
+      background: #000000;
+      z-index: 22;
+      pointer-events: none;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cinema-bar.top {
+      top: 0;
+      border-bottom: 1px solid rgba(255, 214, 107, 0.16);
+      transform: translateY(-102%);
+    }
+
+    .cinema-bar.bottom {
+      bottom: 0;
+      border-top: 1px solid rgba(255, 214, 107, 0.16);
+      transform: translateY(102%);
+    }
+
+    body.cutscene-active .cinema-bar.top,
+    body.cutscene-active .cinema-bar.bottom {
+      transform: translateY(0);
+    }
+
+    /* 出场动画期间右下角跳过 / 开启音效轻提示 */
+    .cutscene-hud {
+      position: fixed;
+      bottom: calc(9.5vh + env(safe-area-inset-bottom, 0px));
+      right: 20px;
+      z-index: 35;
+      display: flex;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: opacity 0.4s ease;
+    }
+
+    body.cutscene-active .cutscene-hud {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .hud-chip {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 12, 24, 0.72);
+      border: 1px solid rgba(255, 214, 107, 0.38);
+      color: #ffe9a8;
+      font-size: 12px;
+      letter-spacing: 1px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* 顶部 MVP 史诗落版烫金标题（出场高潮绽放后带扫光浮现） */
+    .hero-header {
+      position: fixed;
+      top: 22px;
+      top: calc(16px + env(safe-area-inset-top, 0px));
+      left: 12px;
+      right: 12px;
+      text-align: center;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 1;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: opacity 0.85s ease, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.cutscene-hiding-ui .hero-header {
+      opacity: 0;
+      transform: translateY(-16px) scale(0.96) translateZ(0);
+    }
+
+    .hero-badge {
+      display: inline-block;
+      padding: 3px 14px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      letter-spacing: 2.5px;
+      color: var(--accent);
+      background: rgba(255, 214, 107, 0.10);
+      border: 1px solid rgba(255, 214, 107, 0.34);
+      margin-bottom: 7px;
+      box-shadow: 0 0 18px rgba(255, 214, 107, 0.15);
+    }
+
+    .hero-title {
+      font-family: "Didot", "Bodoni MT", "Times New Roman", Georgia, serif;
+      font-size: 30px;
+      font-size: clamp(1.6rem, 3.8vw, 2.95rem);
+      font-weight: 400;
+      letter-spacing: 7px;
+      color: #fff0be;
+      text-shadow: 0 0 24px var(--accent-glow), 0 3px 12px rgba(0, 0, 0, 0.95);
+      line-height: 1.15;
+    }
+
+    .hero-subtitle {
+      margin-top: 6px;
+      font-size: 13px;
+      color: rgba(255, 245, 225, 0.82);
+      letter-spacing: 2.2px;
+      font-weight: 300;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+    }
+
+    /* 右上角浮动工具栏 */
+    .top-actions {
+      position: fixed;
+      top: 20px;
+      top: calc(16px + env(safe-area-inset-top, 0px));
+      right: 16px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: opacity 0.6s ease;
+    }
+
+    body.cutscene-hiding-ui .top-actions {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--glass-bg);
+      color: #fffaf0;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+      position: relative;
+    }
+
+    .icon-btn:hover {
+      transform: scale(1.08);
+      border-color: var(--accent);
+    }
+
+    .icon-btn.active {
+      background: rgba(255, 214, 107, 0.24);
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    .icon-btn.playing::after {
+      content: "";
+      position: absolute;
+      top: -4px; right: -4px; bottom: -4px; left: -4px;
+      border-radius: 50%;
+      border: 1px solid var(--accent);
+      opacity: 0.65;
+      animation: pulseRing 2s infinite ease-out;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+
+    /* 底部悬浮控制舱 */
+    .dock-wrapper {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 18px;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.cutscene-hiding-ui .dock-wrapper {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(20px) translateZ(0);
+    }
+
+    body.cutscene-hiding-ui .control-dock {
+      pointer-events: none;
+    }
+
+    .hint-bar {
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      color: rgba(255, 255, 255, 0.5);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+      text-align: center;
+    }
+
+    .control-dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 12px;
+      max-width: 740px;
+      border-radius: 28px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72);
+    }
+
+    .dock-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.16);
+      margin: 0 2px;
+    }
+
+    .pill-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.92);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.25s ease;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+
+    .pill-btn.active {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      color: #181004;
+      border-color: transparent;
+      font-weight: 600;
+      box-shadow: 0 0 18px var(--accent-glow);
+    }
+
+    .pill-btn.mvp-replay {
+      border-color: rgba(255, 214, 107, 0.45);
+      color: #ffe79e;
+      background: rgba(255, 214, 107, 0.10);
+    }
+
+    .pill-btn.mvp-replay:hover {
+      background: rgba(255, 214, 107, 0.22);
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    /* 纯净录屏模式 */
+    body.zen-mode .hero-header,
+    body.zen-mode .top-actions,
+    body.zen-mode .dock-wrapper,
+    body.zen-mode .cutscene-hud {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    .zen-toast {
+      position: fixed;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 12px;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      white-space: nowrap;
+    }
+
+    .zen-toast.visible { opacity: 1; }
+
+    /* 专属圣诞贺卡弹窗 */
+    .modal-backdrop {
+      position: fixed;
+      top: 0; right: 0; bottom: 0; left: 0;
+      z-index: 60;
+      background: rgba(2, 4, 12, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      opacity: 0;
+      pointer-events: none;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+      transition: opacity 0.32s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .wish-card {
+      width: 92%;
+      max-width: 410px;
+      border-radius: 22px;
+      padding: 28px 24px 22px;
+      background: linear-gradient(160deg, rgba(20, 25, 44, 0.95) 0%, rgba(9, 12, 22, 0.98) 100%);
+      border: 1px solid rgba(255, 214, 107, 0.42);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85), 0 0 34px rgba(255, 214, 107, 0.16);
+      transform: translateY(16px) scale(0.95);
+      transition: transform 0.35s ease;
+      position: relative;
+    }
+
+    .modal-backdrop.open .wish-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .card-close {
+      position: absolute;
+      top: 14px; right: 14px;
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.75);
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .card-emblem { font-size: 28px; margin-bottom: 8px; }
+    .card-to { font-size: 15px; color: var(--accent); letter-spacing: 1.5px; font-weight: 600; margin-bottom: 12px; }
+    .card-body { font-size: 14px; line-height: 1.82; color: rgba(255, 248, 235, 0.92); white-space: pre-line; margin-bottom: 16px; }
+    .card-from { text-align: right; font-size: 12.5px; color: rgba(255, 235, 195, 0.72); font-style: italic; margin-bottom: 18px; }
+
+    .card-edit-area { display: none; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+    .card-edit-area.active { display: flex; }
+
+    .card-input, .card-textarea {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .card-textarea { min-height: 86px; resize: vertical; line-height: 1.55; }
+    .card-actions { display: flex; justify-content: flex-end; gap: 9px; }
+
+    .card-btn {
+      padding: 7px 15px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.07);
+      color: #fff;
+      font-family: inherit;
+    }
+
+    .card-btn.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #1a1104;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    @media (max-width: 620px) {
+      .hero-title { font-size: 22px; letter-spacing: 3.5px; }
+      .hero-subtitle { font-size: 11.5px; letter-spacing: 1.2px; }
+      .hero-badge { font-size: 9.5px; padding: 2px 10px; }
+      .icon-btn { width: 36px; height: 36px; font-size: 14px; }
+      .control-dock { padding: 7px 9px; gap: 5px; border-radius: 20px; }
+      .pill-btn { padding: 5px 10px; font-size: 11.5px; }
+      .dock-divider { display: none; }
+      .hint-bar { font-size: 10px; }
+      .cinema-bar { height: 6.5vh; }
+    }
+  </style>
+</head>
+<body class="cutscene-active cutscene-hiding-ui">
+
+  <!-- 微信本地文件预览沙箱提示（通过在线链接或浏览器打开时 0ms 自动隐藏） -->
+  <div class="wechat-fallback">
+    <div style="font-size:60px;">🎄✨</div>
+    <div style="font-size:21px;color:#ffd66b;letter-spacing:3px;font-weight:600;margin-top:8px;">星陨创世 · 3D 圣诞树盛放</div>
+    <div class="fallback-box">
+      当前处于<b>微信本地文件静态预览沙箱</b>（系统禁用了 3D 动画脚本）：<br/><br/>
+      • 请直接点击<b>在线网页链接</b>在微信中打开；<br/>
+      • 或点击右上角 <b>···</b> 选择<b>「用其他应用/浏览器打开」</b>即可观看完整 MVP 追星出场大片。
+    </div>
+  </div>
+
+  <!-- 2.35:1 电影宽银幕黑边 -->
+  <div class="cinema-bar top"></div>
+  <div class="cinema-bar bottom"></div>
+
+  <!-- 出场动画快捷音效 / 跳过浮标 -->
+  <div class="cutscene-hud">
+    <button class="hud-chip" id="btn-hud-sound">🔊 开启大片音效</button>
+    <button class="hud-chip" id="btn-hud-skip">跳过出场 ▸</button>
+  </div>
+
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- 顶部史诗烫金落版标题 -->
+  <header class="hero-header">
+    <div class="hero-badge" id="theme-badge">✦ STARFALL GENESIS · 至臻黑金 ✦</div>
+    <h1 class="hero-title" id="hero-title">MERRY CHRISTMAS</h1>
+    <p class="hero-subtitle" id="hero-subtitle">双星破空 · 万千星辰为你盛放</p>
+  </header>
+
+  <!-- 右上角工具栏 -->
+  <div class="top-actions">
+    <button class="icon-btn" id="btn-music" title="开启/关闭史诗配乐与八音盒">🎵</button>
+    <button class="icon-btn" id="btn-zen" title="纯净观赏/录屏模式 (按 Esc 退出)">📷</button>
+  </div>
+
+  <!-- 底部悬浮交互控制舱 -->
+  <div class="dock-wrapper">
+    <div class="hint-bar">拖拽 360° 环绕 · 滚轮/双指缩放 · 点击夜空召唤皇家礼花 · 可随时重播 MVP 追星出场</div>
+    <div class="control-dock">
+      <button class="pill-btn mvp-replay" id="btn-replay">🎬 重播出场</button>
+      <div class="dock-divider"></div>
+      <button class="pill-btn active" data-mode="0">🎄 圣诞盛放</button>
+      <button class="pill-btn" data-mode="1">🌌 创世星璇</button>
+      <button class="pill-btn" data-mode="2">💖 星愿之心</button>
+      <div class="dock-divider"></div>
+      <button class="pill-btn" id="btn-theme">🎨 换肤</button>
+      <button class="pill-btn" id="btn-firework">🎆 礼花</button>
+      <button class="pill-btn" id="btn-card">💌 圣诞签</button>
+    </div>
+  </div>
+
+  <div class="zen-toast" id="zen-toast">纯净录屏模式 · 点击右上角或按 Esc 恢复界面</div>
+
+  <!-- 专属祝福卡片弹窗 -->
+  <div class="modal-backdrop" id="card-modal">
+    <div class="wish-card">
+      <button class="card-close" id="card-close">✕</button>
+      <div class="card-emblem">🎄✨</div>
+      <div id="card-display-area">
+        <div class="card-to" id="card-to-text">致 最特别的你：</div>
+        <div class="card-body" id="card-body-text">当双星划破冬夜长空、万千微晶轰然盛放，
+这棵永不凋零的流光圣诞树，只为你一人加冕。
+愿圣诞的余温延续整个寒冬，
+愿新的一年，所行皆坦途，所求皆如愿。</div>
+        <div class="card-from" id="card-from-text">—— 2026 冬日星愿</div>
+      </div>
+
+      <div class="card-edit-area" id="card-edit-area">
+        <input class="card-input" id="input-title" placeholder="顶部副标题（如：双星破空 · 万千星辰为你盛放）" maxlength="40" />
+        <input class="card-input" id="input-to" placeholder="称呼（如：致 最特别的你：）" maxlength="30" />
+        <textarea class="card-textarea" id="input-body" placeholder="写下你的专属祝福..." maxlength="240"></textarea>
+        <input class="card-input" id="input-from" placeholder="落款署名（如：—— 2026 冬日星愿）" maxlength="30" />
+      </div>
+
+      <div class="card-actions">
+        <button class="card-btn" id="btn-edit-card">✏️ 定制祝福</button>
+        <button class="card-btn primary" id="btn-card-firework">✨ 许愿并齐射礼花</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      document.body.classList.add("js-ready");
+
+      // ==========================================
+      // 1. 四套至臻皮肤色盘（高对比黑丝绒底 + 锐利宝石微晶）
+      // ==========================================
+      var THEMES = [
+        {
+          name: "至臻黑金",
+          accentHex: "#ffd66b",
+          accent2Hex: "#ff9d3b",
+          glowRgba: "rgba(255, 214, 107, 0.52)",
+          foliageA: [0.04, 0.62, 0.34],
+          foliageB: [0.24, 0.96, 0.60],
+          ribbon:   [1.00, 0.84, 0.34],
+          trail2:   [1.00, 0.32, 0.44],
+          jewel:    [1.00, 0.18, 0.36],
+          crystal:  [0.96, 0.98, 1.00],
+          star:     [1.00, 0.92, 0.60],
+          auroraA:  [0.02, 0.26, 0.22],
+          auroraB:  [0.06, 0.15, 0.36]
+        },
+        {
+          name: "凛冬冰晶",
+          accentHex: "#7ee8ff",
+          accent2Hex: "#47b8ff",
+          glowRgba: "rgba(126, 232, 255, 0.52)",
+          foliageA: [0.08, 0.48, 0.96],
+          foliageB: [0.44, 0.93, 1.00],
+          ribbon:   [0.88, 0.97, 1.00],
+          trail2:   [0.64, 0.42, 1.00],
+          jewel:    [0.68, 0.38, 1.00],
+          crystal:  [1.00, 1.00, 1.00],
+          star:     [0.86, 0.97, 1.00],
+          auroraA:  [0.03, 0.28, 0.46],
+          auroraB:  [0.15, 0.08, 0.36]
+        },
+        {
+          name: "星穹绯樱",
+          accentHex: "#ffb3c6",
+          accent2Hex: "#ff6b9d",
+          glowRgba: "rgba(255, 179, 198, 0.52)",
+          foliageA: [0.88, 0.22, 0.50],
+          foliageB: [1.00, 0.64, 0.82],
+          ribbon:   [1.00, 0.85, 0.64],
+          trail2:   [1.00, 0.34, 0.68],
+          jewel:    [1.00, 0.16, 0.52],
+          crystal:  [1.00, 0.95, 0.97],
+          star:     [1.00, 0.90, 0.80],
+          auroraA:  [0.30, 0.06, 0.22],
+          auroraB:  [0.15, 0.08, 0.28]
+        },
+        {
+          name: "极光翡翠",
+          accentHex: "#4dffb8",
+          accent2Hex: "#00d4ff",
+          glowRgba: "rgba(77, 255, 184, 0.52)",
+          foliageA: [0.00, 0.86, 0.58],
+          foliageB: [0.08, 0.92, 1.00],
+          ribbon:   [0.90, 1.00, 0.38],
+          trail2:   [0.00, 0.88, 1.00],
+          jewel:    [1.00, 0.18, 0.68],
+          crystal:  [0.92, 1.00, 1.00],
+          star:     [0.95, 1.00, 0.85],
+          auroraA:  [0.00, 0.32, 0.25],
+          auroraB:  [0.20, 0.06, 0.38]
+        }
+      ];
+
+      var currentThemeIdx = 0;
+      var livePalette = JSON.parse(JSON.stringify(THEMES[0]));
+
+      function lerpArr(out, target, factor) {
+        for (var i = 0; i < out.length; i++) out[i] += (target[i] - out[i]) * factor;
+      }
+
+      function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+      function mix(a, b, t) { return a + (b - a) * t; }
+      function smoothstep(e0, e1, x) {
+        var t = clamp((x - e0) / (e1 - e0 || 1), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+      function smootherstep(e0, e1, x) {
+        var t = clamp((x - e0) / (e1 - e0 || 1), 0, 1);
+        return t * t * t * (t * (t * 6 - 15) + 10);
+      }
+
+      // ==========================================
+      // 2. WebGL 原生高分屏 MSAA 上下文
+      // ==========================================
+      var canvas = document.getElementById("gl-canvas");
+      var glAttrs = {
+        alpha: false,
+        antialias: true,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: false,
+        powerPreference: "high-performance"
+      };
+      var gl = canvas.getContext("webgl", glAttrs) || canvas.getContext("experimental-webgl", glAttrs);
+
+      if (!gl) {
+        document.body.classList.remove("js-ready");
+        return;
+      }
+
+      function compileShader(type, source) {
+        var shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.error("Shader error:", gl.getShaderInfoLog(shader));
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      function createProgram(vsSource, fsSource) {
+        var vs = compileShader(gl.VERTEX_SHADER, vsSource);
+        var fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+        if (!vs || !fs) return null;
+        var prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          console.error("Link error:", gl.getProgramInfoLog(prog));
+          return null;
+        }
+        return prog;
+      }
+
+      var quadVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1,  1, -1, -1,  1,
+        -1,  1,  1, -1,  1,  1
+      ]), gl.STATIC_DRAW);
+
+      // ==========================================
+      // 3. 多通道 GLSL 着色器架构
+      //    (A) 星空极光与超新星横斩闪光 (SKY_FS)
+      //    (B) 3D 透视神圣星盘法阵与冲击波镜面地台 (FLOOR_VS/FS)
+      //    (C) 3D 立体流光丝绸彗星长尾网格 (RIBBON_VS/FS)
+      //    (D) 24,500 颗逐层唤醒 & 弹性绽放 4K 微晶粒子 (PARTICLE_VS/FS)
+      //    (E) 3D 实体钻石切面伯利恒主星网格 (STAR_MESH_VS/FS)
+      //    (F) 子弹时间皇家彗星礼花与引路星芒 (FX_VS/FS)
+      // ==========================================
+
+      var QUAD_VS = [
+        "attribute vec2 aQuadPos;",
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vUv = aQuadPos * 0.5 + 0.5;",
+        "  gl_Position = vec4(aQuadPos, 0.0, 1.0);",
+        "}"
+      ].join("\n");
+
+      var SKY_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec2 vUv;",
+        "uniform float uTime;",
+        "uniform vec2 uResolution;",
+        "uniform vec3 uAuroraA;",
+        "uniform vec3 uAuroraB;",
+        "uniform float uCameraYaw;",
+        "uniform vec2 uApexScreenUv;",
+        "uniform float uApexFlare;",
+        "uniform float uSupernovaFlash;",
+        "uniform vec3 uStarTint;",
+
+        "float hash21(vec2 p) {",
+        "  p = fract(p * vec2(123.34, 456.21));",
+        "  p += dot(p, p + 45.32);",
+        "  return fract(p.x * p.y);",
+        "}",
+
+        "void main() {",
+        "  vec2 uv = vUv;",
+        "  float aspect = uResolution.x / max(uResolution.y, 1.0);",
+        "  vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);",
+
+        "  vec3 col = mix(vec3(0.005, 0.009, 0.022), vec3(0.001, 0.002, 0.006), smoothstep(0.0, 0.92, uv.y));",
+
+        "  // 清透丝绸极光",
+        "  float yawShift = uCameraYaw * 0.28;",
+        "  float w1 = sin(p.x * 2.5 + yawShift + uTime * 0.2) * 0.06 + sin(p.x * 5.2 - uTime * 0.14) * 0.024;",
+        "  float w2 = cos(p.x * 1.9 - yawShift * 0.7 + uTime * 0.16) * 0.07;",
+        "  float b1 = exp(-abs(uv.y - (0.64 + w1)) * 14.0);",
+        "  float b2 = exp(-abs(uv.y - (0.72 + w2)) * 11.5);",
+        "  float hFade = smoothstep(0.28, 0.56, uv.y) * smoothstep(0.98, 0.76, uv.y);",
+        "  col += (uAuroraA * b1 * 0.40 + uAuroraB * b2 * 0.34) * hFade;",
+
+        "  // 1px 锐利深空星辰",
+        "  vec2 starUv = vec2(p.x + yawShift * 0.22, p.y + uCameraYaw * 0.02) * 58.0;",
+        "  vec2 gv = fract(starUv) - 0.5;",
+        "  vec2 id = floor(starUv);",
+        "  float rnd = hash21(id);",
+        "  if (rnd > 0.86) {",
+        "    vec2 off = (vec2(fract(rnd * 34.1), fract(rnd * 71.7)) - 0.5) * 0.62;",
+        "    float d = length(gv - off);",
+        "    float tw = 0.45 + 0.55 * sin(uTime * (1.8 + rnd * 4.5) + rnd * 50.0);",
+        "    float st = smoothstep(0.052, 0.0, d) * tw;",
+        "    col += vec3(0.88, 0.94, 1.0) * st * 0.85;",
+        "  }",
+
+        "  // 树顶星宽银幕变形镜头横斩金芒 + 登顶超新星爆发闪光",
+        "  if (uApexFlare > 0.005) {",
+        "    vec2 d = uv - uApexScreenUv;",
+        "    float streak = exp(-abs(d.y) * 380.0) * exp(-abs(d.x) * (12.0 / (1.0 + uSupernovaFlash * 3.0)));",
+        "    float vStreak = exp(-abs(d.x) * 420.0) * exp(-abs(d.y) * 18.0) * 0.55;",
+        "    float radial = exp(-length(d * vec2(aspect, 1.0)) * (26.0 / (1.0 + uSupernovaFlash * 2.4)));",
+        "    col += uStarTint * (streak * (0.45 + uSupernovaFlash * 1.6) + vStreak * uSupernovaFlash + radial * (0.16 + uSupernovaFlash * 0.85)) * uApexFlare;",
+        "  }",
+
+        "  gl_FragColor = vec4(col, 1.0);",
+        "}"
+      ].join("\n");
+
+      // 3D 神圣星盘法阵与地面冲击波地台着色器
+      var FLOOR_VS = [
+        "precision highp float;",
+        "attribute vec2 aFloorXZ;",
+        "uniform mat4 uProjView;",
+        "uniform float uFloorY;",
+        "varying vec2 vXZ;",
+        "void main() {",
+        "  vXZ = aFloorXZ;",
+        "  gl_Position = uProjView * vec4(aFloorXZ.x, uFloorY, aFloorXZ.y, 1.0);",
+        "}"
+      ].join("\n");
+
+      var FLOOR_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec2 vXZ;",
+        "uniform float uTime;",
+        "uniform float uAstrolabeAlpha;",
+        "uniform float uShockRadius1;",
+        "uniform float uShockAlpha1;",
+        "uniform float uShockRadius2;",
+        "uniform float uShockAlpha2;",
+        "uniform vec3 uGoldCol;",
+        "uniform vec3 uAccentCol;",
+
+        "void main() {",
+        "  float r = length(vXZ);",
+        "  if (r > 18.0) discard;",
+        "  float ang = atan(vXZ.y, vXZ.x);",
+
+        "  vec3 col = vec3(0.0);",
+        "  float alpha = 0.0;",
+
+        "  // 冰镜地面柔和环境反射 + 4K 锐利黄金几何星盘法阵",
+        "  if (uAstrolabeAlpha > 0.005) {",
+        "    float mirrorGlow = exp(-r * 0.28) * 0.14;",
+        "    float ring1 = exp(-abs(r - 3.6) * 26.0);",
+        "    float ring2 = exp(-abs(r - 6.2) * 24.0);",
+        "    float ring3 = exp(-abs(r - 8.9) * 22.0);",
+
+        "    // 旋转星盘刻度线",
+        "    float aRot1 = ang + uTime * 0.22;",
+        "    float aRot2 = ang - uTime * 0.16;",
+        "    float ticks1 = smoothstep(0.92, 0.99, cos(aRot1 * 36.0)) * smoothstep(0.32, 0.0, abs(r - 6.2));",
+        "    float ticks2 = smoothstep(0.94, 0.995, cos(aRot2 * 24.0)) * smoothstep(0.28, 0.0, abs(r - 8.9));",
+
+        "    // 八芒星盘罗盘几何射线",
+        "    float compass = smoothstep(0.985, 0.999, cos(aRot1 * 8.0)) * smoothstep(9.0, 1.5, r) * smoothstep(0.5, 2.0, r) * 0.45;",
+        "    float starPoly = exp(-abs(r - (4.9 + 1.25 * cos(aRot2 * 8.0))) * 18.0) * 0.55;",
+
+        "    float lines = ring1 + ring2 * 1.1 + ring3 * 0.85 + ticks1 * 0.8 + ticks2 * 0.7 + compass + starPoly;",
+        "    col += (uAccentCol * mirrorGlow + uGoldCol * lines * 0.72) * uAstrolabeAlpha;",
+        "    alpha += (mirrorGlow + lines * 0.72) * uAstrolabeAlpha;",
+        "  }",
+
+        "  // 陨星掠地冲击波 #1 & 盛放轰鸣冲击波 #2",
+        "  if (uShockAlpha1 > 0.005) {",
+        "    float w1 = exp(-abs(r - uShockRadius1) * 4.5);",
+        "    float rim1 = exp(-abs(r - uShockRadius1) * 22.0);",
+        "    col += (uGoldCol * w1 * 0.55 + vec3(1.0, 0.98, 0.9) * rim1 * 1.1) * uShockAlpha1;",
+        "    alpha += (w1 * 0.55 + rim1) * uShockAlpha1;",
+        "  }",
+        "  if (uShockAlpha2 > 0.005) {",
+        "    float w2 = exp(-abs(r - uShockRadius2) * 3.5);",
+        "    float rim2 = exp(-abs(r - uShockRadius2) * 18.0);",
+        "    col += (uGoldCol * w2 * 0.65 + vec3(1.0, 0.99, 0.92) * rim2 * 1.25) * uShockAlpha2;",
+        "    alpha += (w2 * 0.65 + rim2) * uShockAlpha2;",
+        "  }",
+
+        "  float edgeFade = smoothstep(18.0, 11.5, r);",
+        "  gl_FragColor = vec4(col * edgeFade, clamp(alpha * edgeFade, 0.0, 1.0));",
+        "}"
+      ].join("\n");
+
+      // 3D 丝绸流光彗星长尾网格着色器
+      var RIBBON_VS = [
+        "precision highp float;",
+        "attribute vec3 aRibbonPos;",
+        "attribute vec2 aRibbonUv;",
+        "uniform mat4 uProjView;",
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vUv = aRibbonUv;",
+        "  gl_Position = uProjView * vec4(aRibbonPos, 1.0);",
+        "}"
+      ].join("\n");
+
+      var RIBBON_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec2 vUv;",
+        "uniform vec3 uTrailCol;",
+        "uniform float uTrailAlpha;",
+        "uniform float uTime;",
+
+        "void main() {",
+        "  float d = abs(vUv.y - 0.5) * 2.0;",
+        "  float tailFade = pow(max(0.0, 1.0 - vUv.x), 1.45);",
+        "  float headSmooth = smoothstep(0.0, 0.03, vUv.x);",
+        "  float core = exp(-d * d * 16.0);",
+        "  float silk = pow(max(0.0, 1.0 - d), 1.8) * (0.55 + 0.45 * sin(vUv.x * 26.0 - uTime * 16.0));",
+        "  float intensity = (core * 1.15 + silk * 0.65) * tailFade * headSmooth * uTrailAlpha;",
+        "  vec3 col = uTrailCol * silk * tailFade * uTrailAlpha + vec3(1.0, 0.98, 0.92) * (core * tailFade * uTrailAlpha * 0.95);",
+        "  gl_FragColor = vec4(col + uTrailCol * intensity * 0.45, clamp(intensity, 0.0, 1.0));",
+        "}"
+      ].join("\n");
+
+      // 3D 实体切面钻石伯利恒主星网格着色器
+      var STAR_MESH_VS = [
+        "precision highp float;",
+        "attribute vec3 aStarVert;",
+        "attribute vec3 aStarNorm;",
+        "uniform mat4 uProjView;",
+        "uniform float uStarScale;",
+        "uniform float uStarSpin;",
+        "uniform float uStarCenterY;",
+        "varying vec3 vNorm;",
+        "varying vec3 vLocal;",
+        "void main() {",
+        "  float c = cos(uStarSpin), s = sin(uStarSpin);",
+        "  vec3 p = aStarVert * uStarScale;",
+        "  vec3 rp = vec3(p.x * c - p.z * s, p.y + uStarCenterY, p.x * s + p.z * c);",
+        "  vec3 rn = vec3(aStarNorm.x * c - aStarNorm.z * s, aStarNorm.y, aStarNorm.x * s + aStarNorm.z * c);",
+        "  vNorm = normalize(rn);",
+        "  vLocal = aStarVert;",
+        "  gl_Position = uProjView * vec4(rp, 1.0);",
+        "}"
+      ].join("\n");
+
+      var STAR_MESH_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec3 vNorm;",
+        "varying vec3 vLocal;",
+        "uniform vec3 uStarCol;",
+        "uniform vec3 uCamDir;",
+        "uniform float uStarAlpha;",
+
+        "void main() {",
+        "  float ndv = abs(dot(normalize(vNorm), normalize(uCamDir)));",
+        "  float fresnel = pow(1.0 - ndv, 2.2);",
+        "  float facetLight = 0.45 + 0.55 * abs(dot(normalize(vNorm), normalize(vec3(0.4, 0.8, 0.5))));",
+        "  float centerHot = exp(-length(vLocal) * 1.6);",
+        "  vec3 col = uStarCol * (facetLight * 0.85 + fresnel * 0.9) + vec3(1.0, 0.99, 0.94) * (centerHot * 0.85 + fresnel * 0.45);",
+        "  gl_FragColor = vec4(col * uStarAlpha, uStarAlpha);",
+        "}"
+      ].join("\n");
+
+      // 24,500 颗 4K 微晶粒子（支持双星螺旋逐层唤醒 + 登顶冲击波弹性绽放 + 三大形态切换）
+      var PARTICLE_VS = [
+        "precision highp float;",
+        "attribute vec3 aTreePos;",
+        "attribute vec3 aNebulaPos;",
+        "attribute vec3 aHeartPos;",
+        "attribute vec4 aMeta;", // x: role(0..5), y: colType(0..4), z: baseSize, w: extra
+        "attribute vec3 aSeed;", // x: stagger, y: phase, z: rand
+
+        "uniform mat4 uProjView;",
+        "uniform float uTime;",
+        "uniform vec2 uResolution;",
+        "uniform vec3 uFromWeights;",
+        "uniform vec3 uToWeights;",
+        "uniform float uTransition;",
+        "uniform float uSwirlDir;",
+
+        "uniform float uCutsceneActive;", // 1.0 出场分镜中, 0.0 自由交互
+        "uniform float uIgniteY;",        // 追星螺旋唤醒高度 (-8.5 -> +7.5)
+        "uniform float uHitStopDim;",     // 登顶蓄力屏息微压暗
+        "uniform float uBloomWaveY;",     // 树顶超新星向下席卷的绽放冲击波高度 (+8.0 -> -10.0)
+        "uniform float uBloomDone;",      // 绽放完成度 (0..1)
+
+        "uniform vec3 uColFoliageA;",
+        "uniform vec3 uColFoliageB;",
+        "uniform vec3 uColRibbon;",
+        "uniform vec3 uColJewel;",
+        "uniform vec3 uColCrystal;",
+        "uniform vec3 uColStar;",
+
+        "varying vec3 vColor;",
+        "varying float vAlpha;",
+        "varying float vStyle;",
+
+        "void main() {",
+        "  float role = aMeta.x;",
+        "  float colType = aMeta.y;",
+        "  float baseSize = aMeta.z;",
+        "  float extra = aMeta.w;",
+
+        "  vec3 pos;",
+        "  float igniteMask = 1.0;",
+        "  float frontierFlash = 0.0;",
+        "  float bloomFlash = 0.0;",
+
+        "  if (role > 4.5) {",
+        "    // 3D 漫天飘雪（出场第一幕微弱星尘，绽放后漫天晶雪）",
+        "    pos = aTreePos;",
+        "    float fallSpeed = 0.72 + aSeed.z * 1.0;",
+        "    pos.y = mod(pos.y - uTime * fallSpeed + 14.0, 28.0) - 14.0;",
+        "    pos.x += sin(uTime * (0.55 + aSeed.y * 0.6) + aSeed.x * 12.0) * 0.65;",
+        "    pos.z += cos(uTime * (0.48 + aSeed.x * 0.55) + aSeed.y * 12.0) * 0.65;",
+        "    if (uCutsceneActive > 0.5) {",
+        "      igniteMask = 0.25 + 0.75 * uBloomDone;",
+        "    }",
+        "  } else {",
+        "    // 计算圣诞树形态坐标（含出场含苞收拢 -> 冲击波弹性盛放！）",
+        "    vec3 treeP = aTreePos;",
+        "    if (uCutsceneActive > 0.5) {",
+        "      // 1) 主星尚未飞到的高度保持隐匿黑暗",
+        "      float dyIgnite = uIgniteY - aTreePos.y;",
+        "      igniteMask = smoothstep(-0.35, 0.45, dyIgnite);",
+        "      frontierFlash = exp(-abs(dyIgnite) * 2.2) * step(-0.35, dyIgnite);",
+
+        "      // 2) 绽放冲击波尚未扫过前处于含苞蓄力态（半径收拢为 0.46），扫过瞬间弹性盛放（0.46 -> 1.16 -> 1.00）！",
+        "      float waveDist = aTreePos.y - uBloomWaveY;",
+        "      if (role < 3.5) {",
+        "        float bloomProg = clamp(waveDist / 3.2, 0.0, 1.0);",
+        "        // 弹性过冲曲线：盛放瞬间像花朵/烟火向外舒展张开！",
+        "        float spring = mix(0.46, 1.0, smoothstep(0.0, 1.0, bloomProg)) + sin(bloomProg * 3.14159265) * 0.18;",
+        "        treeP.xz *= spring;",
+        "        treeP.y += sin(bloomProg * 3.14159265) * 0.22;",
+        "        bloomFlash = exp(-abs(waveDist) * 1.65) * step(0.0, waveDist + 0.4) * step(uBloomWaveY, 7.5);",
+        "      } else if (role < 4.5) {",
+        "        // 地面星尘粒子随陨星触地即唤醒",
+        "        igniteMask = smoothstep(-7.6, -6.8, uIgniteY);",
+        "      }",
+        "    }",
+
+        "    // 心形形态心跳",
+        "    float beat = 1.0 + 0.05 * pow(max(0.0, sin(uTime * 3.3)), 4.0);",
+        "    vec3 heartP = aHeartPos * beat;",
+
+        "    // 星云旋臂在自身平面开普勒旋转 + 28度立体倾角",
+        "    vec3 diskP = aNebulaPos;",
+        "    float galR = length(diskP.xz) + 0.1;",
+        "    float galSpin = uTime * (0.95 / (1.8 + galR * 0.30));",
+        "    float cg = cos(galSpin), sg = sin(galSpin);",
+        "    diskP.xz = mat2(cg, -sg, sg, cg) * diskP.xz;",
+        "    float cx = cos(0.50), sx = sin(0.50);",
+        "    float cz = cos(-0.18), sz = sin(-0.18);",
+        "    float y1 = diskP.y * cx - diskP.z * sx;",
+        "    float z1 = diskP.y * sx + diskP.z * cx;",
+        "    vec3 nebP = vec3(diskP.x * cz - y1 * sz, diskP.x * sz + y1 * cz - 0.3, z1);",
+
+        "    vec3 pFrom = treeP * uFromWeights.x + nebP * uFromWeights.y + heartP * uFromWeights.z;",
+        "    vec3 pTo   = treeP * uToWeights.x   + nebP * uToWeights.y   + heartP * uToWeights.z;",
+
+        "    float delay = aSeed.x * 0.38;",
+        "    float localT = clamp((uTransition - delay) / 0.62, 0.0, 1.0);",
+        "    float ease = localT * localT * (3.0 - 2.0 * localT);",
+        "    pos = mix(pFrom, pTo, ease);",
+
+        "    float arc = sin(localT * 3.14159265);",
+        "    if (arc > 0.001) {",
+        "      float swirlAngle = arc * (2.0 + aSeed.y * 1.8) * uSwirlDir;",
+        "      float cs = cos(swirlAngle), sn = sin(swirlAngle);",
+        "      pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;",
+        "      pos += normalize(pos + vec3(0.0, 0.01, 0.0)) * (arc * (1.2 + aSeed.z * 1.5));",
+        "    }",
+
+        "    float treeW = mix(uFromWeights.x, uToWeights.x, ease);",
+        "    if (role > 3.5 && role < 4.5 && treeW > 0.01) {",
+        "      float floorSpin = uTime * (0.24 + extra * 0.22) * treeW;",
+        "      float c = cos(floorSpin), s = sin(floorSpin);",
+        "      pos.xz = mat2(c, -s, s, c) * pos.xz;",
+        "    }",
+
+        "    pos.x += sin(uTime * 1.2 + aSeed.y * 20.0) * 0.026;",
+        "    pos.y += cos(uTime * 1.0 + aSeed.x * 20.0) * 0.026;",
+        "    pos.z += sin(uTime * 1.1 + aSeed.z * 20.0) * 0.026;",
+        "  }",
+
+        "  vec3 col = uColFoliageA;",
+        "  if (colType < 0.5) col = mix(uColFoliageA, uColFoliageB, extra);",
+        "  else if (colType < 1.5) col = uColRibbon;",
+        "  else if (colType < 2.5) col = uColJewel;",
+        "  else if (colType < 3.5) col = uColCrystal;",
+        "  else col = uColStar;",
+
+        "  float shimmer = 0.58 + 0.42 * sin(uTime * (2.6 + aSeed.z * 5.5) + aSeed.y * 40.0);",
+        "  float alpha = 0.72;",
+        "  float sizeBoost = 1.0;",
+        "  float style = 0.0;",
+
+        "  if (role < 0.5) {",
+        "    alpha = (0.48 + 0.30 * extra) * shimmer;",
+        "  } else if (role < 1.5) {",
+        "    float wave = fract(extra - uTime * 0.28);",
+        "    float pulse = pow(1.0 - wave, 4.5);",
+        "    col = mix(col, vec3(1.0, 0.98, 0.88), pulse * 0.55);",
+        "    alpha = (0.58 + pulse * 0.42) * shimmer;",
+        "    if (aSeed.z > 0.83) { style = 1.0; sizeBoost = 1.65 + pulse * 0.85; }",
+        "    else { sizeBoost = 1.0 + pulse * 0.38; }",
+        "  } else if (role < 2.5) {",
+        "    float blink = pow(0.45 + 0.55 * sin(uTime * (1.9 + aSeed.x * 3.2) + aSeed.y * 28.0), 1.5);",
+        "    alpha = 0.55 + 0.45 * blink;",
+        "    if (extra > 0.5) { style = 1.0; sizeBoost = 1.0 + 0.35 * blink; }",
+        "  } else if (role < 3.5) {",
+        "    // 树顶星冕环绕微晶（登顶绽放后亮起）",
+        "    igniteMask *= uBloomDone;",
+        "    alpha = 0.80 + 0.20 * shimmer;",
+        "    if (extra > 0.8) style = 2.0;",
+        "    else if (aSeed.z > 0.7) style = 1.0;",
+        "  } else if (role < 4.5) {",
+        "    float ripple = 0.5 + 0.5 * sin(extra * 16.0 - uTime * 2.5);",
+        "    alpha = (0.38 + 0.42 * ripple) * shimmer;",
+        "  } else {",
+        "    col = mix(uColCrystal, vec3(0.86, 0.94, 1.0), 0.5);",
+        "    alpha = 0.48 + 0.38 * shimmer;",
+        "    if (aSeed.z > 0.72) style = 1.0;",
+        "  }",
+
+        "  // 追星唤醒前沿金焰 & 超新星绽放冲击波高光加成",
+        "  float flashBoost = frontierFlash * 0.95 + bloomFlash * 1.25;",
+        "  if (flashBoost > 0.01) {",
+        "    col = mix(col, vec3(1.0, 0.95, 0.75), clamp(flashBoost * 0.75, 0.0, 0.92));",
+        "    sizeBoost += flashBoost * 0.65;",
+        "    alpha = min(1.0, alpha + flashBoost * 0.55);",
+        "  }",
+
+        "  alpha *= igniteMask * (1.0 - uHitStopDim * 0.36);",
+
+        "  vec4 clipPos = uProjView * vec4(pos, 1.0);",
+        "  if (igniteMask < 0.004) {",
+        "    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+        "    gl_PointSize = 0.0;",
+        "    vAlpha = 0.0;",
+        "    vColor = vec3(0.0);",
+        "    vStyle = 0.0;",
+        "    return;",
+        "  }",
+
+        "  gl_Position = clipPos;",
+        "  float dist = max(clipPos.w, 0.8);",
+        "  float screenScale = max(uResolution.y / 920.0, 1.15);",
+        "  float ptSize = baseSize * sizeBoost * (24.0 / dist) * screenScale;",
+        "  gl_PointSize = clamp(ptSize, 3.6, 62.0);",
+
+        "  float dofFade = smoothstep(66.0, 36.0, dist) * smoothstep(1.2, 3.6, dist);",
+        "  vColor = col;",
+        "  vAlpha = alpha * dofFade;",
+        "  vStyle = style;",
+        "}"
+      ].join("\n");
+
+      var PARTICLE_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec3 vColor;",
+        "varying float vAlpha;",
+        "varying float vStyle;",
+
+        "void main() {",
+        "  if (vAlpha < 0.004) discard;",
+        "  vec2 uv = gl_PointCoord * 2.0 - 1.0;",
+        "  float r2 = dot(uv, uv);",
+        "  if (r2 > 1.0) discard;",
+        "  float r = sqrt(r2);",
+
+        "  if (vStyle < 0.5) {",
+        "    float pinCore = exp(-r2 * 11.5);",
+        "    float jewelRim = exp(-r2 * 3.8) * 0.48;",
+        "    float edgeMask = 1.0 - smoothstep(0.62, 1.0, r);",
+        "    float energy = (pinCore + jewelRim) * edgeMask * vAlpha;",
+        "    vec3 col = vColor * energy + vec3(1.0, 0.99, 0.95) * (pinCore * pinCore * vAlpha * 0.46);",
+        "    gl_FragColor = vec4(col, energy);",
+        "  } else if (vStyle < 1.5) {",
+        "    float pinCore = exp(-r2 * 38.0);",
+        "    float jewelGlow = exp(-r2 * 12.0) * 0.36;",
+        "    float spikeX = exp(-abs(uv.y) * 19.0) * pow(max(0.0, 1.0 - abs(uv.x)), 1.55);",
+        "    float spikeY = exp(-abs(uv.x) * 19.0) * pow(max(0.0, 1.0 - abs(uv.y)), 1.55);",
+        "    float spikes = (spikeX + spikeY) * 0.78;",
+        "    float energy = (pinCore + jewelGlow + spikes) * vAlpha;",
+        "    vec3 col = vColor * (jewelGlow + spikes * 0.88) * vAlpha",
+        "             + vec3(1.0, 0.99, 0.95) * ((pinCore + spikes * 0.38) * vAlpha * 0.88);",
+        "    gl_FragColor = vec4(col, energy);",
+        "  } else {",
+        "    float pinCore = exp(-r2 * 30.0);",
+        "    float aura = exp(-r2 * 9.0) * 0.34;",
+        "    float s1 = exp(-abs(uv.y) * 20.0) * pow(max(0.0, 1.0 - abs(uv.x)), 1.3)",
+        "             + exp(-abs(uv.x) * 20.0) * pow(max(0.0, 1.0 - abs(uv.y)), 1.3);",
+        "    vec2 dUv = vec2(uv.x + uv.y, uv.x - uv.y) * 0.70710678;",
+        "    float s2 = (exp(-abs(dUv.y) * 22.0) * pow(max(0.0, 1.0 - abs(dUv.x) * 1.2), 1.45)",
+        "             +  exp(-abs(dUv.x) * 22.0) * pow(max(0.0, 1.0 - abs(dUv.y) * 1.2), 1.45)) * 0.7;",
+        "    float rays = (s1 + s2) * 0.85;",
+        "    float energy = (pinCore + aura + rays) * vAlpha;",
+        "    vec3 col = vColor * (aura + rays * 0.8) * vAlpha + vec3(1.0, 0.99, 0.94) * ((pinCore + rays * 0.5) * vAlpha * 0.95);",
+        "    gl_FragColor = vec4(col, energy);",
+        "  }",
+        "}"
+      ].join("\n");
+
+      // 动态星火、引路主星耀斑与皇家礼花着色器
+      var FX_VS = [
+        "precision highp float;",
+        "attribute vec3 aFxPos;",
+        "attribute vec3 aFxColor;",
+        "attribute vec2 aFxMeta;", // x: size, y: alpha
+        "uniform mat4 uProjView;",
+        "uniform vec2 uResolution;",
+        "varying vec3 vColor;",
+        "varying float vAlpha;",
+        "void main() {",
+        "  vec4 clipPos = uProjView * vec4(aFxPos, 1.0);",
+        "  gl_Position = clipPos;",
+        "  float dist = max(clipPos.w, 0.6);",
+        "  float screenScale = max(uResolution.y / 920.0, 1.15);",
+        "  gl_PointSize = clamp(aFxMeta.x * (24.0 / dist) * screenScale, 2.0, 64.0);",
+        "  vColor = aFxColor;",
+        "  vAlpha = aFxMeta.y;",
+        "}"
+      ].join("\n");
+
+      var FX_FS = [
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+        "precision highp float;",
+        "#else",
+        "precision mediump float;",
+        "#endif",
+        "varying vec3 vColor;",
+        "varying float vAlpha;",
+        "void main() {",
+        "  vec2 uv = gl_PointCoord * 2.0 - 1.0;",
+        "  float r2 = dot(uv, uv);",
+        "  if (r2 > 1.0) discard;",
+        "  float core = exp(-r2 * 28.0);",
+        "  float crossSpark = (exp(-abs(uv.x) * 20.0) * pow(max(0.0, 1.0 - abs(uv.y)), 1.4)",
+        "                   +  exp(-abs(uv.y) * 20.0) * pow(max(0.0, 1.0 - abs(uv.x)), 1.4)) * 0.55;",
+        "  float halo = exp(-r2 * 7.5) * 0.28;",
+        "  float a = (core + crossSpark + halo) * vAlpha;",
+        "  vec3 col = vColor * (halo + crossSpark) * vAlpha + vec3(1.0, 0.99, 0.94) * ((core + crossSpark * 0.35) * vAlpha * 0.9);",
+        "  gl_FragColor = vec4(col, a);",
+        "}"
+      ].join("\n");
+
+      var progSky      = createProgram(QUAD_VS, SKY_FS);
+      var progFloor    = createProgram(FLOOR_VS, FLOOR_FS);
+      var progRibbon   = createProgram(RIBBON_VS, RIBBON_FS);
+      var progStarMesh = createProgram(STAR_MESH_VS, STAR_MESH_FS);
+      var progParticle = createProgram(PARTICLE_VS, PARTICLE_FS);
+      var progFx       = createProgram(FX_VS, FX_FS);
+
+      // ==========================================
+      // 4. 构建 3D 几何网格（星盘地面 + 实体钻石切面伯利恒主星 + 双彗星丝绸光带）
+      // ==========================================
+      var TREE_BASE_Y = -7.3;
+      var TREE_HEIGHT = 13.0;
+      var STAR_Y      = 6.48;
+
+      // 4A. 地面法阵平面缓冲
+      var floorVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, floorVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -18.5, -18.5,  18.5, -18.5, -18.5,  18.5,
+        -18.5,  18.5,  18.5, -18.5,  18.5,  18.5
+      ]), gl.STATIC_DRAW);
+
+      // 4B. 3D 实体切面八芒伯利恒水晶星三角形网格 (16 * 2 = 32 个立体钻石切面)
+      var starVerts = [];
+      var starNorms = [];
+      (function buildFacetedStarMesh() {
+        var spikes = 8;
+        var outerR = 1.18, innerR = 0.40, apexZ = 0.34;
+        function pushTri(a, b, c) {
+          var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          var vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          var nx = uy * vz - uz * vy;
+          var ny = uz * vx - ux * vz;
+          var nz = ux * vy - uy * vx;
+          var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+          starVerts.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+          starNorms.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+        }
+        var frontCenter = [0, 0, apexZ];
+        var backCenter  = [0, 0, -apexZ];
+        for (var k = 0; k < spikes; k++) {
+          var a0 = (k / spikes) * Math.PI * 2 - Math.PI * 0.5;
+          var aL = ((k - 0.5) / spikes) * Math.PI * 2 - Math.PI * 0.5;
+          var aR = ((k + 0.5) / spikes) * Math.PI * 2 - Math.PI * 0.5;
+          var rTip = (k % 2 === 0) ? outerR * 1.18 : outerR * 0.82;
+
+          var pTip = [Math.cos(a0) * rTip, Math.sin(a0) * rTip, 0];
+          var pL   = [Math.cos(aL) * innerR, Math.sin(aL) * innerR, 0];
+          var pR   = [Math.cos(aR) * innerR, Math.sin(aR) * innerR, 0];
+
+          pushTri(frontCenter, pL, pTip);
+          pushTri(frontCenter, pTip, pR);
+          pushTri(backCenter, pTip, pL);
+          pushTri(backCenter, pR, pTip);
+        }
+      })();
+
+      var starVertCount = starVerts.length / 3;
+      var vboStarVert = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboStarVert);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(starVerts), gl.STATIC_DRAW);
+
+      var vboStarNorm = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboStarNorm);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(starNorms), gl.STATIC_DRAW);
+
+      // 4C. 双生流光彗星 3D 丝绸光带缓冲
+      var TRAIL_LEN = 64;
+      var ribbonPosDataA = new Float32Array(TRAIL_LEN * 2 * 3);
+      var ribbonPosDataB = new Float32Array(TRAIL_LEN * 2 * 3);
+      var ribbonUvData   = new Float32Array(TRAIL_LEN * 2 * 2);
+      for (var i = 0; i < TRAIL_LEN; i++) {
+        var u = i / (TRAIL_LEN - 1);
+        ribbonUvData[i * 4 + 0] = u; ribbonUvData[i * 4 + 1] = 0.0;
+        ribbonUvData[i * 4 + 2] = u; ribbonUvData[i * 4 + 3] = 1.0;
+      }
+
+      var vboRibbonPosA = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonPosA);
+      gl.bufferData(gl.ARRAY_BUFFER, ribbonPosDataA, gl.DYNAMIC_DRAW);
+
+      var vboRibbonPosB = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonPosB);
+      gl.bufferData(gl.ARRAY_BUFFER, ribbonPosDataB, gl.DYNAMIC_DRAW);
+
+      var vboRibbonUv = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonUv);
+      gl.bufferData(gl.ARRAY_BUFFER, ribbonUvData, gl.STATIC_DRAW);
+
+      var trailHistoryA = [];
+      var trailHistoryB = [];
+
+      function updateRibbonMesh(history, outPosArr, eyePos, baseWidth) {
+        var n = history.length;
+        if (n < 2) return 0;
+        for (var i = 0; i < n; i++) {
+          var p = history[i];
+          var pPrev = history[Math.max(0, i - 1)];
+          var pNext = history[Math.min(n - 1, i + 1)];
+          var tx = pPrev[0] - pNext[0], ty = pPrev[1] - pNext[1], tz = pPrev[2] - pNext[2];
+          var tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+          tx /= tl; ty /= tl; tz /= tl;
+
+          var vx = eyePos[0] - p[0], vy = eyePos[1] - p[1], vz = eyePos[2] - p[2];
+          var sx = ty * vz - tz * vy;
+          var sy = tz * vx - tx * vz;
+          var sz = tx * vy - ty * vx;
+          var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+          sx /= sl; sy /= sl; sz /= sl;
+
+          var frac = i / (n - 1);
+          var w = baseWidth * (1.0 - frac * 0.92) * (0.35 + 0.65 * Math.sin(Math.min(1.0, i / 3.0) * 1.5708));
+
+          var base = i * 6;
+          outPosArr[base + 0] = p[0] + sx * w;
+          outPosArr[base + 1] = p[1] + sy * w;
+          outPosArr[base + 2] = p[2] + sz * w;
+          outPosArr[base + 3] = p[0] - sx * w;
+          outPosArr[base + 4] = p[1] - sy * w;
+          outPosArr[base + 5] = p[2] - sz * w;
+        }
+        return n * 2;
+      }
+
+      // ==========================================
+      // 5. 构建 24,500 颗面积等密度 4K 微晶粒子群
+      // ==========================================
+      var TOTAL_PARTICLES = 24500;
+      var treePosArr   = new Float32Array(TOTAL_PARTICLES * 3);
+      var nebulaPosArr = new Float32Array(TOTAL_PARTICLES * 3);
+      var heartPosArr  = new Float32Array(TOTAL_PARTICLES * 3);
+      var metaArr      = new Float32Array(TOTAL_PARTICLES * 4);
+      var seedArr      = new Float32Array(TOTAL_PARTICLES * 3);
+
+      function setNebulaAndHeart(idx, role) {
+        var i3 = idx * 3;
+        var gx, gy, gz;
+        if (Math.random() < 0.14) {
+          var u = Math.random() * 2 - 1;
+          var phi = Math.random() * Math.PI * 2;
+          var rad = Math.pow(Math.random(), 1.8) * 13.5;
+          var s = Math.sqrt(1 - u * u);
+          gx = rad * s * Math.cos(phi);
+          gy = rad * u * 0.42;
+          gz = rad * s * Math.sin(phi);
+        } else {
+          var arm = idx % 4;
+          var rNorm = Math.pow(Math.random(), 0.78);
+          var radius = 0.45 + rNorm * 13.8;
+          var baseAng = arm * (Math.PI * 0.5) + radius * 0.58;
+          var gauss = (Math.random() + Math.random() + Math.random() - 1.5) * 0.66;
+          var theta = baseAng + gauss * (0.24 + rNorm * 0.28);
+          gx = Math.cos(theta) * radius;
+          gz = Math.sin(theta) * radius;
+          gy = ((Math.random() + Math.random() - 1.0) * 0.5) * (1.15 * Math.exp(-radius * 0.18) + 0.22);
+        }
+        nebulaPosArr[i3]     = gx;
+        nebulaPosArr[i3 + 1] = gy;
+        nebulaPosArr[i3 + 2] = gz;
+
+        if (role === 1 || role === 4 || (idx % 6 === 0)) {
+          var ringAng = Math.random() * Math.PI * 2;
+          var ringRad = 6.8 + (Math.random() - 0.5) * 1.5;
+          var rx = Math.cos(ringAng) * ringRad;
+          var rz = Math.sin(ringAng) * ringRad;
+          var tilt = 0.44;
+          heartPosArr[i3]     = rx;
+          heartPosArr[i3 + 1] = rz * Math.sin(tilt) + (Math.random() - 0.5) * 0.18 - 0.4;
+          heartPosArr[i3 + 2] = rz * Math.cos(tilt);
+        } else {
+          var t = Math.random() * Math.PI * 2;
+          var shell = 0.35 + 0.65 * Math.pow(Math.random(), 0.22);
+          var hx = 16.0 * Math.pow(Math.sin(t), 3);
+          var hy = 13.0 * Math.cos(t) - 5.0 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - Math.cos(4 * t);
+          var profile = Math.max(0.05, 1.0 - Math.hypot(hx / 17.0, (hy - 1.0) / 16.0) * 0.65);
+          var hz = (Math.random() * 2 - 1) * 4.8 * profile;
+          var scale = 0.31 * shell;
+          heartPosArr[i3]     = hx * scale;
+          heartPosArr[i3 + 1] = (hy + 1.2) * scale - 0.3;
+          heartPosArr[i3 + 2] = hz * scale;
+        }
+      }
+
+      var pCursor = 0;
+
+      // 1) 9 层冷杉松枝微晶树冠 (13,200 颗)
+      var FOLIAGE_COUNT = 13200;
+      var TIERS = 9;
+      for (var i = 0; i < FOLIAGE_COUNT; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        var hNorm = 1.0 - Math.pow(Math.random(), 0.56);
+        var tierFloat = hNorm * TIERS;
+        var tierIdx = Math.min(TIERS - 1, Math.floor(tierFloat));
+        var tierFrac = tierFloat - tierIdx;
+
+        var tierNorm = tierIdx / (TIERS - 1);
+        var tierTopY = (TREE_BASE_Y + 1.45) + tierNorm * (TREE_HEIGHT - 1.55);
+        var tierDrop = 1.85 - tierNorm * 0.92;
+
+        var maxTierRadius = (1.0 - tierNorm * 0.87) * 5.75 + 0.26;
+        var lobes = Math.max(5, Math.round(11 - tierNorm * 5));
+        var theta = Math.random() * Math.PI * 2;
+        var lobeMod = 0.82 + 0.18 * Math.sin(theta * lobes + tierIdx * 1.9);
+
+        var branchReach = Math.pow(tierFrac, 0.65);
+        var rFill = (0.30 + 0.70 * Math.pow(Math.random(), 0.35)) * branchReach;
+        var r = rFill * maxTierRadius * lobeMod;
+
+        var droop = Math.pow(r / Math.max(maxTierRadius, 0.1), 1.6) * tierDrop * 0.9;
+        var y = tierTopY - droop + (Math.random() - 0.5) * 0.18;
+
+        treePosArr[i3]     = Math.cos(theta) * r;
+        treePosArr[i3 + 1] = y;
+        treePosArr[i3 + 2] = Math.sin(theta) * r;
+
+        var tipFactor = Math.min(1.0, r / Math.max(maxTierRadius * 0.92, 0.1));
+        var isFrostTip = (tipFactor > 0.86 && Math.random() < 0.22);
+
+        metaArr[i4]     = 0.0;
+        metaArr[i4 + 1] = isFrostTip ? 3.0 : 0.0;
+        metaArr[i4 + 2] = isFrostTip ? (2.6 + Math.random() * 1.2) : (2.2 + Math.random() * 1.3);
+        metaArr[i4 + 3] = tipFactor;
+
+        var yNorm = clamp((y - TREE_BASE_Y) / 14.5, 0, 1);
+        seedArr[i3]     = yNorm * 0.78 + Math.random() * 0.22;
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        setNebulaAndHeart(pCursor, 0);
+      }
+
+      // 2) 双螺旋鎏金流光丝带 (3,800 颗)
+      var RIBBON_COUNT = 3800;
+      for (var i = 0; i < RIBBON_COUNT; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        var strand = i % 2;
+        var t = 1.0 - Math.pow(1.0 - (i / RIBBON_COUNT), 0.72);
+        var y = TREE_BASE_Y + 0.35 + t * (TREE_HEIGHT - 0.55);
+        var coneR = (1.0 - t * 0.90) * 5.90 + 0.22;
+        var turns = 3.25; // 与出场双星盘旋圈数呼应！
+        var angle = t * Math.PI * 2 * turns + strand * Math.PI;
+
+        var ribbonWidth = (1.0 - t * 0.65) * 0.26;
+        var offR = (Math.random() - 0.5) * ribbonWidth;
+        var offY = (Math.random() - 0.5) * ribbonWidth * 0.75;
+
+        treePosArr[i3]     = Math.cos(angle) * (coneR + offR);
+        treePosArr[i3 + 1] = y + offY;
+        treePosArr[i3 + 2] = Math.sin(angle) * (coneR + offR);
+
+        metaArr[i4]     = 1.0;
+        metaArr[i4 + 1] = 1.0;
+        metaArr[i4 + 2] = 2.4 + Math.random() * 1.4;
+        metaArr[i4 + 3] = t;
+
+        seedArr[i3]     = t * 0.82 + Math.random() * 0.18;
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        setNebulaAndHeart(pCursor, 1);
+      }
+
+      // 3) 宝石球与徕卡十字星芒灯 (2,500 颗)
+      var ORNAMENT_COUNT = 2500;
+      var BAUBLE_ANCHORS = 74;
+      var anchors = [];
+      for (var b = 0; b < BAUBLE_ANCHORS; b++) {
+        var t = 0.04 + (1.0 - Math.sqrt(1.0 - b / BAUBLE_ANCHORS)) * 0.88;
+        var y = TREE_BASE_Y + 0.5 + t * (TREE_HEIGHT - 0.9);
+        var r = ((1.0 - t * 0.88) * 5.58 + 0.26) * (0.88 + Math.random() * 0.14);
+        var ang = b * 2.39996;
+        anchors.push({
+          x: Math.cos(ang) * r, y: y, z: Math.sin(ang) * r,
+          colType: (b % 3 === 0) ? 2.0 : ((b % 3 === 1) ? 1.0 : 3.0)
+        });
+      }
+
+      for (var i = 0; i < ORNAMENT_COUNT; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        if (i < ORNAMENT_COUNT * 0.72) {
+          var anc = anchors[i % BAUBLE_ANCHORS];
+          var u = Math.random() * 2 - 1;
+          var phi = Math.random() * Math.PI * 2;
+          var rad = 0.19 * (0.75 + 0.25 * Math.random());
+          var s = Math.sqrt(1 - u * u);
+          treePosArr[i3]     = anc.x + rad * s * Math.cos(phi);
+          treePosArr[i3 + 1] = anc.y + rad * u;
+          treePosArr[i3 + 2] = anc.z + rad * s * Math.sin(phi);
+          metaArr[i4 + 1]    = anc.colType;
+          metaArr[i4 + 2]    = 2.5 + Math.random() * 1.2;
+          metaArr[i4 + 3]    = 0.2;
+        } else {
+          var t = 1.0 - Math.pow(Math.random(), 0.58);
+          var y = TREE_BASE_Y + 0.4 + t * (TREE_HEIGHT - 0.7);
+          var r = ((1.0 - t * 0.89) * 5.72 + 0.24) * (0.82 + Math.random() * 0.22);
+          var ang = Math.random() * Math.PI * 2;
+          treePosArr[i3]     = Math.cos(ang) * r;
+          treePosArr[i3 + 1] = y;
+          treePosArr[i3 + 2] = Math.sin(ang) * r;
+          var pick = Math.random();
+          metaArr[i4 + 1]    = pick < 0.42 ? 2.0 : (pick < 0.78 ? 1.0 : 3.0);
+          metaArr[i4 + 2]    = 10.5 + Math.random() * 7.5;
+          metaArr[i4 + 3]    = 0.9;
+        }
+        metaArr[i4] = 2.0;
+        var yNorm = clamp((treePosArr[i3 + 1] - TREE_BASE_Y) / 14.5, 0, 1);
+        seedArr[i3]     = yNorm * 0.8 + Math.random() * 0.2;
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        setNebulaAndHeart(pCursor, 2);
+      }
+
+      // 4) 树顶星冕双环与八芒光学耀核（配合 3D 实体切面主星网格！）(600 颗)
+      var STAR_CORONA_COUNT = 600;
+      for (var i = 0; i < STAR_CORONA_COUNT; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        if (i < 8) {
+          treePosArr[i3]     = 0;
+          treePosArr[i3 + 1] = STAR_Y;
+          treePosArr[i3 + 2] = 0;
+          metaArr[i4 + 2]    = 26.0;
+          metaArr[i4 + 3]    = 1.0; // 八芒星针
+        } else {
+          var ang = (i / STAR_CORONA_COUNT) * Math.PI * 4;
+          var ringR = (i % 2 === 0 ? 1.48 : 1.82) + (Math.random() - 0.5) * 0.05;
+          var tilt = (i % 2 === 0) ? 0.36 : -0.36;
+          treePosArr[i3]     = Math.cos(ang) * ringR;
+          treePosArr[i3 + 1] = STAR_Y + Math.sin(ang) * ringR * Math.sin(tilt);
+          treePosArr[i3 + 2] = Math.sin(ang) * ringR * Math.cos(tilt);
+          metaArr[i4 + 2]    = 2.1 + Math.random() * 1.1;
+          metaArr[i4 + 3]    = 0.0;
+        }
+        metaArr[i4]     = 3.0;
+        metaArr[i4 + 1] = 4.0;
+        seedArr[i3]     = 0.85 + Math.random() * 0.15;
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        setNebulaAndHeart(pCursor, 3);
+      }
+
+      // 5) 树底星轨星尘 + 3D 棱线礼盒 (2,600 颗)
+      var FLOOR_PARTICLES = 2600;
+      var GIFT_BOXES = [
+        { cx:  2.10, cz:  1.45, size: 0.90, rot: 0.35, boxCol: 2.0 },
+        { cx: -2.15, cz:  1.20, size: 0.78, rot: -0.5, boxCol: 0.0 },
+        { cx:  0.25, cz: -2.25, size: 0.84, rot: 0.8,  boxCol: 2.0 }
+      ];
+      for (var i = 0; i < FLOOR_PARTICLES; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        if (i < 540) {
+          var g = GIFT_BOXES[i % GIFT_BOXES.length];
+          var hs = g.size * 0.5;
+          var face = i % 6;
+          var lx = (Math.random() * 2 - 1) * hs;
+          var ly = (Math.random() * 2 - 1) * hs;
+          var lz = (Math.random() * 2 - 1) * hs;
+          if (face === 0) lx = hs;
+          else if (face === 1) lx = -hs;
+          else if (face === 2) ly = hs;
+          else if (face === 3) ly = -hs;
+          else if (face === 4) lz = hs;
+          else lz = -hs;
+          var isRibbon = (Math.abs(lx) < hs * 0.18 || Math.abs(lz) < hs * 0.18);
+          var cs = Math.cos(g.rot), sn = Math.sin(g.rot);
+          treePosArr[i3]     = g.cx + lx * cs - lz * sn;
+          treePosArr[i3 + 1] = TREE_BASE_Y + hs + ly;
+          treePosArr[i3 + 2] = g.cz + lx * sn + lz * cs;
+          metaArr[i4]     = 2.0;
+          metaArr[i4 + 1] = isRibbon ? 1.0 : g.boxCol;
+          metaArr[i4 + 2] = isRibbon ? 2.4 : 1.9;
+          metaArr[i4 + 3] = 0.2;
+        } else {
+          var rad = 1.6 + Math.pow(Math.random(), 0.78) * 9.2;
+          var ang = Math.random() * Math.PI * 2;
+          treePosArr[i3]     = Math.cos(ang) * rad;
+          treePosArr[i3 + 1] = TREE_BASE_Y - 0.02 + (Math.random() - 0.5) * 0.08;
+          treePosArr[i3 + 2] = Math.sin(ang) * rad;
+          metaArr[i4]     = 4.0;
+          metaArr[i4 + 1] = (Math.random() < 0.62) ? 1.0 : 3.0;
+          metaArr[i4 + 2] = 1.8 + Math.random() * 1.4;
+          metaArr[i4 + 3] = rad / 10.5;
+        }
+        seedArr[i3]     = Math.random() * 0.24;
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        setNebulaAndHeart(pCursor, 4);
+      }
+
+      // 6) 全景 3D 飘雪 (1,800 颗)
+      var SNOW_COUNT = TOTAL_PARTICLES - pCursor;
+      for (var i = 0; i < SNOW_COUNT; i++, pCursor++) {
+        var i3 = pCursor * 3, i4 = pCursor * 4;
+        treePosArr[i3]     = (Math.random() - 0.5) * 36.0;
+        treePosArr[i3 + 1] = (Math.random() - 0.5) * 28.0;
+        treePosArr[i3 + 2] = (Math.random() - 0.5) * 36.0;
+        metaArr[i4]     = 5.0;
+        metaArr[i4 + 1] = 3.0;
+        metaArr[i4 + 2] = 2.0 + Math.pow(Math.random(), 2.2) * 4.2;
+        metaArr[i4 + 3] = 0.0;
+        seedArr[i3]     = Math.random();
+        seedArr[i3 + 1] = Math.random();
+        seedArr[i3 + 2] = Math.random();
+        nebulaPosArr[i3] = heartPosArr[i3] = treePosArr[i3];
+        nebulaPosArr[i3 + 1] = heartPosArr[i3 + 1] = treePosArr[i3 + 1];
+        nebulaPosArr[i3 + 2] = heartPosArr[i3 + 2] = treePosArr[i3 + 2];
+      }
+
+      function createStaticVBO(data) {
+        var buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        return buf;
+      }
+
+      var vboTreePos   = createStaticVBO(treePosArr);
+      var vboNebulaPos = createStaticVBO(nebulaPosArr);
+      var vboHeartPos  = createStaticVBO(heartPosArr);
+      var vboMeta      = createStaticVBO(metaArr);
+      var vboSeed      = createStaticVBO(seedArr);
+
+      // ==========================================
+      // 6. 动态星火、蓄力内吸星尘与子弹时间皇家扇形礼花系统
+      // ==========================================
+      var MAX_FX_PARTICLES = 4800;
+      var fxPosData  = new Float32Array(MAX_FX_PARTICLES * 3);
+      var fxColData  = new Float32Array(MAX_FX_PARTICLES * 3);
+      var fxMetaData = new Float32Array(MAX_FX_PARTICLES * 2);
+
+      var vboFxPos = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboFxPos);
+      gl.bufferData(gl.ARRAY_BUFFER, fxPosData, gl.DYNAMIC_DRAW);
+
+      var vboFxCol = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboFxCol);
+      gl.bufferData(gl.ARRAY_BUFFER, fxColData, gl.DYNAMIC_DRAW);
+
+      var vboFxMeta = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vboFxMeta);
+      gl.bufferData(gl.ARRAY_BUFFER, fxMetaData, gl.DYNAMIC_DRAW);
+
+      var sparks = [];
+      var rockets = [];
+
+      function spawnSpark(x, y, z, vx, vy, vz, r, g, b, size, life, drag, gravity, hasTail) {
+        if (sparks.length >= MAX_FX_PARTICLES - 4) return;
+        sparks.push({
+          x: x, y: y, z: z,
+          vx: vx, vy: vy, vz: vz,
+          r: r, g: g, b: b,
+          size: size, age: 0, life: life,
+          drag: (drag !== undefined) ? drag : 0.968,
+          gravity: (gravity !== undefined) ? gravity : 3.4,
+          hasTail: Boolean(hasTail)
+        });
+      }
+
+      function explodeFirework(x, y, z, customScale) {
+        var palettes = [
+          [[1.0, 0.85, 0.34], [1.0, 0.98, 0.86]],
+          [[1.0, 0.22, 0.44], [1.0, 0.86, 0.42]],
+          [[0.35, 0.90, 1.0], [0.94, 0.99, 1.0]],
+          [[0.38, 1.0, 0.68], [1.0, 0.88, 0.42]]
+        ];
+        var pal = palettes[Math.floor(Math.random() * palettes.length)];
+        var branches = 104;
+        var speedBase = (6.5 + Math.random() * 2.4) * (customScale || 1.0);
+
+        for (var i = 0; i < branches; i++) {
+          var u = Math.random() * 2 - 1;
+          var phi = Math.random() * Math.PI * 2;
+          var s = Math.sqrt(1 - u * u);
+          var layer = (i % 4 === 0) ? 0.52 : (0.90 + Math.random() * 0.22);
+          var spd = speedBase * layer;
+          var c = (i % 3 === 0) ? pal[1] : pal[0];
+          spawnSpark(
+            x, y, z,
+            s * Math.cos(phi) * spd,
+            u * spd + 1.1,
+            s * Math.sin(phi) * spd,
+            c[0], c[1], c[2],
+            4.8 + Math.random() * 2.4,
+            1.35 + Math.random() * 0.75,
+            0.964, 3.2, true
+          );
+        }
+        playFireworkChime();
+      }
+
+      function launchFirework(tx, ty, tz, durationOverride) {
+        var targetX = (tx !== undefined) ? tx : ((Math.random() < 0.5 ? -1 : 1) * (4.5 + Math.random() * 6.0));
+        var targetY = (ty !== undefined) ? ty : (3.5 + Math.random() * 5.0);
+        var targetZ = (tz !== undefined) ? tz : (-4.5 + (Math.random() - 0.5) * 5.0);
+        rockets.push({
+          x: targetX * 0.28, y: -8.0, z: targetZ,
+          tx: targetX, ty: targetY, tz: targetZ,
+          progress: 0,
+          duration: durationOverride || (0.58 + Math.random() * 0.2)
+        });
+      }
+
+      // MVP 绽放时刻背后 7 枚孔雀开屏式扇形皇家礼花齐射（始终朝向当前镜头正后方对称展开！）
+      function launchRoyalFanSalvo(refYaw) {
+        var yaw = (refYaw !== undefined) ? refYaw : Math.atan2(activeEye[0], activeEye[2]);
+        var rightX = Math.cos(yaw),  rightZ = -Math.sin(yaw);
+        var backX  = -Math.sin(yaw), backZ  = -Math.cos(yaw);
+        var angles = [-0.88, -0.58, -0.29, 0.0, 0.29, 0.58, 0.88];
+        for (var i = 0; i < angles.length; i++) {
+          (function (idx, ang) {
+            var distFromCenter = Math.abs(ang);
+            var lateral = Math.sin(ang) * 14.2;
+            var depthBack = 6.2 + (1.0 - distFromCenter) * 1.5;
+            var tx = rightX * lateral + backX * depthBack;
+            var tz = rightZ * lateral + backZ * depthBack;
+            var ty = 8.6 - distFromCenter * 3.8;
+            setTimeout(function () {
+              launchFirework(tx, ty, tz, 0.52);
+            }, Math.abs(idx - 3) * 75);
+          })(i, angles[i]);
+        }
+      }
+
+      function launchSalvo(n) {
+        var count = n || 3;
+        for (var i = 0; i < count; i++) {
+          (function (d) { setTimeout(function () { launchFirework(); }, d); })(i * 230);
+        }
+      }
+
+      function updateFx(dt, extraHeads) {
+        for (var i = rockets.length - 1; i >= 0; i--) {
+          var rk = rockets[i];
+          rk.progress += dt / rk.duration;
+          var t = Math.min(1, rk.progress);
+          var ease = 1 - Math.pow(1 - t, 2.2);
+          var nx = rk.x + (rk.tx - rk.x) * t;
+          var ny = -8.0 + (rk.ty + 8.0) * ease;
+          var nz = rk.z;
+
+          spawnSpark(
+            nx, ny, nz,
+            (Math.random() - 0.5) * 0.45, -1.0 - Math.random() * 0.7, (Math.random() - 0.5) * 0.45,
+            1.0, 0.86, 0.46, 3.0, 0.28, 0.93, 1.4, false
+          );
+
+          if (rk.progress >= 1) {
+            explodeFirework(nx, ny, nz, 1.05);
+            rockets.splice(i, 1);
+          }
+        }
+
+        var activeCount = 0;
+
+        // 注入当前活跃的引路主星/副星巨型十字星芒头
+        if (extraHeads) {
+          for (var h = 0; h < extraHeads.length; h++) {
+            var hd = extraHeads[h];
+            if (activeCount < MAX_FX_PARTICLES) {
+              var h3 = activeCount * 3, h2 = activeCount * 2;
+              fxPosData[h3] = hd.x; fxPosData[h3 + 1] = hd.y; fxPosData[h3 + 2] = hd.z;
+              fxColData[h3] = hd.r; fxColData[h3 + 1] = hd.g; fxColData[h3 + 2] = hd.b;
+              fxMetaData[h2] = hd.size; fxMetaData[h2 + 1] = hd.alpha;
+              activeCount++;
+            }
+          }
+        }
+
+        for (var i = sparks.length - 1; i >= 0; i--) {
+          var sp = sparks[i];
+          sp.age += dt;
+          if (sp.age >= sp.life) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          var dragPow = Math.pow(sp.drag, dt * 60);
+          sp.vx *= dragPow;
+          sp.vy = sp.vy * dragPow - sp.gravity * dt;
+          sp.vz *= dragPow;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.z += sp.vz * dt;
+
+          if (sp.hasTail && sp.age < sp.life * 0.62 && Math.random() < 0.45 && sparks.length < MAX_FX_PARTICLES - 12) {
+            spawnSpark(
+              sp.x, sp.y, sp.z,
+              sp.vx * 0.08, sp.vy * 0.08, sp.vz * 0.08,
+              sp.r * 0.9 + 0.1, sp.g * 0.88 + 0.1, sp.b * 0.75 + 0.1,
+              2.1, 0.25, 0.90, 0.8, false
+            );
+          }
+
+          var lifeNorm = 1.0 - sp.age / sp.life;
+          var strobe = (lifeNorm < 0.36) ? (0.42 + 0.58 * Math.sin(sp.age * 55.0 + i)) : 1.0;
+
+          if (activeCount < MAX_FX_PARTICLES) {
+            var c3 = activeCount * 3, c2 = activeCount * 2;
+            fxPosData[c3] = sp.x; fxPosData[c3 + 1] = sp.y; fxPosData[c3 + 2] = sp.z;
+            fxColData[c3] = sp.r; fxColData[c3 + 1] = sp.g; fxColData[c3 + 2] = sp.b;
+            fxMetaData[c2]     = sp.size * (0.4 + 0.6 * lifeNorm);
+            fxMetaData[c2 + 1] = Math.pow(lifeNorm, 1.25) * Math.max(0.0, strobe) * 0.95;
+            activeCount++;
+          }
+        }
+        return activeCount;
+      }
+
+      // ==========================================
+      // 7. MVP 一镜到底电影级运镜导演系统 (DirectorCamera + Roll 侧倾 + 动态 FOV)
+      // ==========================================
+      var renderW = 0, renderH = 0, dpr = 1;
+
+      function syncCanvasSize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 3);
+        var cssW = canvas.clientWidth || document.documentElement.clientWidth || window.innerWidth || 375;
+        var cssH = canvas.clientHeight || document.documentElement.clientHeight || window.innerHeight || 667;
+        var w = Math.max(2, Math.floor(cssW * dpr));
+        var h = Math.max(2, Math.floor(cssH * dpr));
+        if (w !== renderW || h !== renderH) {
+          renderW = w; renderH = h;
+          canvas.width = w; canvas.height = h;
+        }
+      }
+      window.addEventListener("resize", syncCanvasSize);
+      syncCanvasSize();
+
+      function mat4Perspective(out, fovRad, aspect, near, far) {
+        var f = 1.0 / Math.tan(fovRad / 2);
+        var nf = 1 / (near - far);
+        for (var i = 0; i < 16; i++) out[i] = 0;
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = (2 * far * near) * nf;
+      }
+
+      // 支持电影航拍侧倾角 (Camera Roll) 的无万向节死锁视图矩阵
+      function mat4LookAtRoll(out, eye, center, rollRad) {
+        var z0 = eye[0] - center[0], z1 = eye[1] - center[1], z2 = eye[2] - center[2];
+        var len = 1 / (Math.sqrt(z0 * z0 + z1 * z1 + z2 * z2) || 1);
+        z0 *= len; z1 *= len; z2 *= len;
+
+        var upX = 0, upY = 1, upZ = 0;
+        if (Math.abs(z1) > 0.99) { upZ = 1; upY = 0; }
+
+        var rx = upY * z2 - upZ * z1;
+        var ry = upZ * z0 - upX * z2;
+        var rz = upX * z1 - upY * z0;
+        len = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
+        rx *= len; ry *= len; rz *= len;
+
+        var ux = z1 * rz - z2 * ry;
+        var uy = z2 * rx - z0 * rz;
+        var uz = z0 * ry - z1 * rx;
+
+        var cr = Math.cos(rollRad || 0), sr = Math.sin(rollRad || 0);
+        var rrx = rx * cr + ux * sr, rry = ry * cr + uy * sr, rrz = rz * cr + uz * sr;
+        var rux = -rx * sr + ux * cr, ruy = -ry * sr + uy * cr, ruz = -rz * sr + uz * cr;
+
+        out[0] = rrx; out[1] = rux; out[2] = z0; out[3] = 0;
+        out[4] = rry; out[5] = ruy; out[6] = z1; out[7] = 0;
+        out[8] = rrz; out[9] = ruz; out[10] = z2; out[11] = 0;
+        out[12] = -(rrx * eye[0] + rry * eye[1] + rrz * eye[2]);
+        out[13] = -(rux * eye[0] + ruy * eye[1] + ruz * eye[2]);
+        out[14] = -(z0  * eye[0] + z1  * eye[1] + z2  * eye[2]);
+        out[15] = 1;
+      }
+
+      function mat4Multiply(out, a, b) {
+        for (var c = 0; c < 4; c++) {
+          for (var r = 0; r < 4; r++) {
+            out[c * 4 + r] =
+              a[0 * 4 + r] * b[c * 4 + 0] +
+              a[1 * 4 + r] * b[c * 4 + 1] +
+              a[2 * 4 + r] * b[c * 4 + 2] +
+              a[3 * 4 + r] * b[c * 4 + 3];
+          }
+        }
+      }
+
+      var projMat = new Float32Array(16);
+      var viewMat = new Float32Array(16);
+      var projViewMat = new Float32Array(16);
+
+      var LOOK_CENTER_Y = -0.15;
+      var camYaw = 0.0, targetYaw = 0.0;
+      var camPitch = 0.05, targetPitch = 0.05;
+      var camDist = 24.5, targetDist = 24.5;
+      var camFovDeg = 50.0;
+      var camRoll = 0.0;
+      var activeEye = [0, 0, 24.5];
+      var activeTarget = [0, LOOK_CENTER_Y, 0];
+
+      // ==========================================
+      // 8. MVP 出场分镜时间轴（0.0s -> 9.0s 四幕史诗编排）
+      // ==========================================
+      var T_AWAKE_END   = 1.65; // 第一幕结束：深空星核蓄力完毕，开始极速俯冲
+      var T_IMPACT      = 2.65; // 第二幕起点：陨星掠地炸开神圣星盘，双星分裂螺旋冲天
+      var T_APEX        = 5.85; // 第三幕起点：双星登顶碰撞，进入 0.47s 顿帧蓄力
+      var T_BLOOM       = 6.32; // 第三幕高潮：超新星轰然绽放 + 急速拉远仰拍 + 皇家扇形礼花 + 子弹时间
+      var T_UI_REVEAL   = 7.65; // 第四幕落版：宽银幕黑边退去，烫金标题与悬浮舱浮现
+      var T_CUTSCENE_END = 9.10; // 无缝移交 360° 自由环绕视角
+
+      var isCutscene = true;
+      var cutsceneT = 0.0;
+      var groundImpactFired = false;
+      var bloomTriggered = false;
+      var uiRevealed = false;
+
+      // 计算引路主星 A 与双生副星 B 的连续 3D 空间轨迹
+      function evalCometPositions(t) {
+        var posA = [0, 15.2, 5.5];
+        var posB = null;
+        var active = true;
+
+        if (t < T_AWAKE_END) {
+          // 第一幕：高空悬浮轻微脉动蓄力
+          var wob = Math.sin(t * 3.5) * 0.16;
+          posA = [Math.sin(t * 1.8) * 0.2, 15.2 + wob, 5.5 + Math.cos(t * 1.8) * 0.2];
+        } else if (t < T_IMPACT) {
+          // 极速弧线俯冲掠地：从 (0, 15.2, 5.5) 俯冲切入地面圆周起点 (6.2, -7.25, 0.0)
+          var u = (t - T_AWAKE_END) / (T_IMPACT - T_AWAKE_END);
+          var e = u * u * (2.2 - 1.2 * u); // 加速俯冲
+          // 三次贝塞尔曲线保证切入螺旋底部时速度方向平滑衔接！
+          var iu = 1 - e;
+          var p0 = [0.0, 15.2, 5.5];
+          var p1 = [4.5,  8.0, 8.2];
+          var p2 = [7.2, -6.8, 4.8];
+          var p3 = [6.2, -7.22, 0.0];
+          posA = [
+            iu*iu*iu*p0[0] + 3*iu*iu*e*p1[0] + 3*iu*e*e*p2[0] + e*e*e*p3[0],
+            iu*iu*iu*p0[1] + 3*iu*iu*e*p1[1] + 3*iu*e*e*p2[1] + e*e*e*p3[1],
+            iu*iu*iu*p0[2] + 3*iu*iu*e*p1[2] + 3*iu*e*e*p2[2] + e*e*e*p3[2]
+          ];
+        } else if (t < T_APEX) {
+          // 第二幕：双龙戏珠 3.25 圈（1170°）高速螺旋盘旋冲顶！
+          var u = (t - T_IMPACT) / (T_APEX - T_IMPACT);
+          var e = smootherstep(0, 1, u);
+          var turns = 3.25;
+          var angA = -e * Math.PI * 2 * turns; // 顺着俯冲切线方向(-Z)高速盘旋！
+          var rad = (1.0 - Math.pow(e, 0.92)) * 6.2;
+          var y = -7.22 + e * (STAR_Y + 7.22);
+          posA = [Math.cos(angA) * rad, y, Math.sin(angA) * rad];
+
+          // 双生绯红/流金副星从星盘对侧同步盘旋而上，在树顶合二为一
+          var angB = angA + Math.PI;
+          posB = [Math.cos(angB) * rad, y, Math.sin(angB) * rad];
+        } else if (t < T_BLOOM) {
+          // 第三幕前半：登顶悬停坍缩蓄力
+          posA = [0, STAR_Y, 0];
+          posB = [0, STAR_Y, 0];
+        } else {
+          posA = [0, STAR_Y, 0];
+          active = false;
+        }
+        return { posA: posA, posB: posB, active: active };
+      }
+
+      // 计算一镜到底导演机位 (eye, target, roll, fovDeg)
+      function evalDirectorCamera(t, comets) {
+        var eye = [0, 0, 24.5];
+        var target = [0, -0.15, 0];
+        var roll = 0.0;
+        var fov = 50.0;
+
+        // 各阶段平滑机位采样并无缝混合
+        var sA = comets.posA;
+
+        // Pose 1: 高空星核特写环绕 (0..1.65s)
+        var p1Ang = t * 0.55;
+        var p1Dist = mix(5.4, 3.6, smoothstep(0, T_AWAKE_END, t));
+        var eye1 = [
+          sA[0] + Math.sin(p1Ang) * p1Dist,
+          sA[1] + 0.55 - smoothstep(0, T_AWAKE_END, t) * 0.4,
+          sA[2] + Math.cos(p1Ang) * p1Dist
+        ];
+        var tgt1 = [sA[0], sA[1] - 0.15, sA[2]];
+
+        // Pose 2 & 3: 俯冲跟拍 -> 720° 贴身螺旋追星拉升 (1.65..5.85s)
+        var uSpiral = clamp((t - T_IMPACT) / (T_APEX - T_IMPACT), 0, 1);
+        var eSpiral = smootherstep(0, 1, uSpiral);
+        var turns = 3.25;
+        var starAng = -eSpiral * Math.PI * 2 * turns;
+        // 摄像机滞后主星约 0.92 弧度（52°），让主星与流光长尾始终处于黄金构图前景！
+        var camAng = starAng + 0.92;
+        var camRad = (1.0 - eSpiral * 0.62) * 11.8 + 5.6;
+        var camY   = mix(-4.8, STAR_Y + 1.1, Math.pow(eSpiral, 0.88));
+        var eyeSpiral = [Math.cos(camAng) * camRad, camY, Math.sin(camAng) * camRad];
+        // 视线兼顾飞驰的主星(62%)与正在生长的圣诞树中轴(38%)
+        var axisY = mix(-6.2, STAR_Y - 0.4, eSpiral);
+        var tgtSpiral = [
+          sA[0] * 0.62,
+          sA[1] * 0.62 + axisY * 0.38,
+          sA[2] * 0.62
+        ];
+
+        if (t < T_AWAKE_END) {
+          var shake = Math.sin(t * 19.0) * 0.04 * smoothstep(0.6, T_AWAKE_END, t);
+          eye = [eye1[0] + shake, eye1[1] + shake, eye1[2]];
+          target = tgt1;
+          roll = -0.06 * smoothstep(0, T_AWAKE_END, t);
+          fov = mix(48.0, 39.0, smoothstep(0, T_AWAKE_END, t));
+        } else if (t < T_IMPACT) {
+          // 俯冲追逐过渡：从高空特写丝滑切入地面掠行追拍机位
+          var b = smootherstep(T_AWAKE_END, T_IMPACT, t);
+          var diveEye = [sA[0] + 4.8, sA[1] + 2.4, sA[2] + 6.5];
+          var eMid = [mix(eye1[0], diveEye[0], smoothstep(0, 0.45, b)), mix(eye1[1], diveEye[1], smoothstep(0, 0.45, b)), mix(eye1[2], diveEye[2], smoothstep(0, 0.45, b))];
+          eye = [mix(eMid[0], eyeSpiral[0], b), mix(eMid[1], eyeSpiral[1], b), mix(eMid[2], eyeSpiral[2], b)];
+          target = [mix(tgt1[0], tgtSpiral[0], b), mix(tgt1[1], tgtSpiral[1], b), mix(tgt1[2], tgtSpiral[2], b)];
+          roll = mix(-0.06, 0.28, b); // 16° 航拍侧倾角！
+          fov = mix(39.0, 64.0, smoothstep(0, 0.55, b));
+        } else if (t < T_APEX) {
+          eye = eyeSpiral;
+          target = tgtSpiral;
+          roll = 0.28 * (1.0 - uSpiral * 0.65);
+          fov = mix(64.0, 52.0, uSpiral);
+        } else if (t < T_BLOOM) {
+          // 登顶 0.47s 顿帧屏息：镜头推进锁死树顶星核
+          var b = smootherstep(T_APEX, T_BLOOM, t);
+          var apexEye = [Math.cos(camAng + b * 0.35) * 4.8, STAR_Y + 0.45, Math.sin(camAng + b * 0.35) * 4.8];
+          eye = [mix(eyeSpiral[0], apexEye[0], b), mix(eyeSpiral[1], apexEye[1], b), mix(eyeSpiral[2], apexEye[2], b)];
+          target = [mix(tgtSpiral[0], 0, b), mix(tgtSpiral[1], STAR_Y - 0.1, b), mix(tgtSpiral[2], 0, b)];
+          roll = mix(0.28 * 0.35, 0.0, b);
+          fov = mix(52.0, 41.0, b);
+        } else {
+          // MVP 招牌急速拉远 + 下沉英雄低角度仰拍全景！
+          var postT = t - T_BLOOM;
+          var dur = T_CUTSCENE_END - T_BLOOM;
+          var u = clamp(postT / dur, 0, 1);
+          // 急速爆发拉远曲线 (Whip Pull-back)
+          var whip = 1.0 - Math.pow(1.0 - u, 3.8);
+
+          // 极坐标角 (cos a, sin a) 转换为相机轨道 Yaw 角 (sin yaw, cos yaw)：yaw = PI/2 - a，确保沿同一视线径向笔直后拉，绝不穿模！
+          var baseYaw = Math.PI * 0.5 - (camAng + 0.35);
+          var endYaw = baseYaw + postT * 0.16;
+          // 先下沉到 -0.10 仰拍英雄视角，最后柔和落定到 +0.05 全景巡礼角
+          var heroPitch = mix(-0.12, 0.05, smootherstep(0.35, 1.0, u));
+          var heroDist = 24.5;
+          var cosP = Math.cos(heroPitch);
+          var heroEye = [
+            Math.sin(endYaw) * cosP * heroDist,
+            Math.sin(heroPitch) * heroDist + LOOK_CENTER_Y,
+            Math.cos(endYaw) * cosP * heroDist
+          ];
+
+          var startApexEye = [Math.cos(camAng + 0.35) * 4.8, STAR_Y + 0.45, Math.sin(camAng + 0.35) * 4.8];
+          eye = [
+            mix(startApexEye[0], heroEye[0], whip),
+            mix(startApexEye[1], heroEye[1], whip),
+            mix(startApexEye[2], heroEye[2], whip)
+          ];
+          target = [0, mix(STAR_Y - 0.1, LOOK_CENTER_Y, whip), 0];
+
+          // 超新星引爆瞬间的低频震屏冲击感
+          var impactShake = Math.exp(-postT * 6.8) * 0.34;
+          eye[0] += Math.sin(postT * 62.0) * impactShake;
+          eye[1] += Math.cos(postT * 54.0) * impactShake;
+
+          roll = Math.exp(-postT * 5.0) * Math.sin(postT * 18.0) * 0.04;
+          fov = mix(63.0, 50.0, smootherstep(0.0, 0.75, u));
+
+          // 同步自由相机状态，确保 9.1s 结束帧 0 跳变无缝接管！
+          camYaw = targetYaw = endYaw;
+          camPitch = targetPitch = heroPitch;
+          camDist = targetDist = heroDist;
+        }
+
+        return { eye: eye, target: target, roll: roll, fov: fov };
+      }
+
+      function startCutscene(withAudio) {
+        isCutscene = true;
+        cutsceneT = 0.0;
+        groundImpactFired = false;
+        bloomTriggered = false;
+        uiRevealed = false;
+        trailHistoryA.length = 0;
+        trailHistoryB.length = 0;
+        sparks.length = 0;
+        rockets.length = 0;
+
+        // 强制切回圣诞树主形态
+        currentMode = 0;
+        fromWeights = [1, 0, 0];
+        toWeights   = [1, 0, 0];
+        transition  = 1.0;
+        var btns = document.querySelectorAll("[data-mode]");
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle("active", Number(btns[i].getAttribute("data-mode")) === 0);
+        }
+
+        document.body.classList.add("cutscene-active", "cutscene-hiding-ui");
+
+        if (withAudio) {
+          ensureAudio();
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+          playCutsceneCinematicCue();
+        }
+      }
+
+      function skipCutscene() {
+        if (!isCutscene) return;
+        isCutscene = false;
+        cutsceneT = T_CUTSCENE_END + 0.1;
+        trailHistoryA.length = 0;
+        trailHistoryB.length = 0;
+        document.body.classList.remove("cutscene-active", "cutscene-hiding-ui");
+        camRoll = 0.0;
+        camFovDeg = 50.0;
+        camPitch = targetPitch = 0.05;
+        camDist = targetDist = 24.5;
+        launchSalvo(3);
+      }
+
+      // ==========================================
+      // 9. 自由交互形态切换与触控/鼠标控制
+      // ==========================================
+      var currentMode = 0;
+      var fromWeights = [1.0, 0.0, 0.0];
+      var toWeights   = [1.0, 0.0, 0.0];
+      var transition  = 1.0;
+      var transitionSpeed = 0.46;
+      var swirlDir    = 1.0;
+
+      function switchMode(newMode) {
+        if (isCutscene) skipCutscene();
+        if (newMode === currentMode && transition >= 0.99) return;
+        var ease = transition * transition * (3 - 2 * transition);
+        fromWeights = [
+          fromWeights[0] + (toWeights[0] - fromWeights[0]) * ease,
+          fromWeights[1] + (toWeights[1] - fromWeights[1]) * ease,
+          fromWeights[2] + (toWeights[2] - fromWeights[2]) * ease
+        ];
+        toWeights = [newMode === 0 ? 1 : 0, newMode === 1 ? 1 : 0, newMode === 2 ? 1 : 0];
+        currentMode = newMode;
+        transition = 0.0;
+        swirlDir = (newMode === 1) ? -1.0 : 1.0;
+
+        var btns = document.querySelectorAll("[data-mode]");
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle("active", Number(btns[i].getAttribute("data-mode")) === newMode);
+        }
+      }
+
+      function screenToWorldOnPlane(clientX, clientY, planeOffset) {
+        var offset = planeOffset || 0;
+        var vw = Math.max(window.innerWidth || 375, 1);
+        var vh = Math.max(window.innerHeight || 667, 1);
+        var nx = (clientX / vw) * 2 - 1;
+        var ny = 1 - (clientY / vh) * 2;
+        var aspect = vw / vh;
+
+        var eyeX = activeEye[0], eyeY = activeEye[1], eyeZ = activeEye[2];
+        var fx = activeTarget[0] - eyeX, fy = activeTarget[1] - eyeY, fz = activeTarget[2] - eyeZ;
+        var fLen = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1;
+        fx /= fLen; fy /= fLen; fz /= fLen;
+
+        var rx = -fz, ry = 0, rz = fx;
+        var rLen = Math.sqrt(rx * rx + rz * rz) || 1;
+        rx /= rLen; rz /= rLen;
+
+        var ux = ry * fz - rz * fy;
+        var uy = rz * fx - rx * fz;
+        var uz = rx * fy - ry * fx;
+
+        var depth = Math.max(4.0, fLen - offset);
+        var halfH = Math.tan((camFovDeg * Math.PI / 180) / 2) * depth;
+        var halfW = halfH * aspect;
+
+        return [
+          eyeX + fx * depth + rx * (nx * halfW) + ux * (ny * halfH),
+          eyeY + fy * depth + ry * (nx * halfW) + uy * (ny * halfH),
+          eyeZ + fz * depth + rz * (nx * halfW) + uz * (ny * halfH)
+        ];
+      }
+
+      var isDragging = false, dragMoved = false;
+      var pointerDownX = 0, pointerDownY = 0, lastPointerX = 0, lastPointerY = 0;
+      var lastTapTime = 0, pinchStartDist = 0;
+
+      function emitSparklerTrail(clientX, clientY) {
+        if (isCutscene) return;
+        var pt = screenToWorldOnPlane(clientX, clientY, 2.0);
+        var c = livePalette.ribbon;
+        for (var i = 0; i < 2; i++) {
+          spawnSpark(
+            pt[0] + (Math.random() - 0.5) * 0.16,
+            pt[1] + (Math.random() - 0.5) * 0.16,
+            pt[2] + (Math.random() - 0.5) * 0.16,
+            (Math.random() - 0.5) * 1.2, (Math.random() - 0.2) * 1.2, (Math.random() - 0.5) * 1.2,
+            c[0], c[1], c[2], 2.6 + Math.random() * 1.6, 0.36 + Math.random() * 0.28, 0.93, 1.5, false
+          );
+        }
+      }
+
+      canvas.addEventListener("mousedown", function (e) {
+        if (isCutscene && cutsceneT < T_UI_REVEAL) return;
+        isDragging = true; dragMoved = false;
+        pointerDownX = lastPointerX = e.clientX;
+        pointerDownY = lastPointerY = e.clientY;
+      });
+
+      window.addEventListener("mousemove", function (e) {
+        emitSparklerTrail(e.clientX, e.clientY);
+        if (!isDragging || isCutscene) return;
+        var dx = e.clientX - lastPointerX, dy = e.clientY - lastPointerY;
+        if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) dragMoved = true;
+        targetYaw  -= dx * 0.0065;
+        targetPitch = clamp(targetPitch + dy * 0.0045, -0.35, 0.55);
+        lastPointerX = e.clientX; lastPointerY = e.clientY;
+      });
+
+      window.addEventListener("mouseup", function (e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (!dragMoved && e.target === canvas && !isCutscene) {
+          var now = performance.now();
+          if (now - lastTapTime < 300) {
+            switchMode(currentMode === 0 ? 1 : 0);
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+            var pt = screenToWorldOnPlane(e.clientX, e.clientY, -2.0);
+            launchFirework(pt[0], Math.max(1.2, pt[1]), pt[2]);
+          }
+        }
+      });
+
+      canvas.addEventListener("wheel", function (e) {
+        if (isCutscene) return;
+        e.preventDefault();
+        targetDist = clamp(targetDist + e.deltaY * 0.018, 13.0, 38.0);
+      }, { passive: false });
+
+      canvas.addEventListener("touchstart", function (e) {
+        if (isCutscene && cutsceneT < T_UI_REVEAL) return;
+        if (e.touches.length === 1) {
+          isDragging = true; dragMoved = false;
+          pointerDownX = lastPointerX = e.touches[0].clientX;
+          pointerDownY = lastPointerY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          pinchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", function (e) {
+        if (isCutscene) return;
+        if (e.touches.length === 1 && isDragging) {
+          var t = e.touches[0];
+          emitSparklerTrail(t.clientX, t.clientY);
+          var dx = t.clientX - lastPointerX, dy = t.clientY - lastPointerY;
+          if (Math.hypot(t.clientX - pointerDownX, t.clientY - pointerDownY) > 8) dragMoved = true;
+          targetYaw  -= dx * 0.0075;
+          targetPitch = clamp(targetPitch + dy * 0.005, -0.35, 0.55);
+          lastPointerX = t.clientX; lastPointerY = t.clientY;
+        } else if (e.touches.length === 2 && pinchStartDist > 0) {
+          var d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          targetDist = clamp(targetDist + (pinchStartDist - d) * 0.045, 13.0, 38.0);
+          pinchStartDist = d;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchend", function (e) {
+        if (!isCutscene && isDragging && !dragMoved && e.changedTouches.length === 1) {
+          var t = e.changedTouches[0];
+          var now = performance.now();
+          if (now - lastTapTime < 320) {
+            switchMode(currentMode === 0 ? 1 : 0);
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+            var pt = screenToWorldOnPlane(t.clientX, t.clientY, -2.0);
+            launchFirework(pt[0], Math.max(1.2, pt[1]), pt[2]);
+          }
+        }
+        if (e.touches.length === 0) isDragging = false;
+      });
+
+      // ==========================================
+      // 10. Web Audio 电影级出场卡点配乐 + 八音盒合成引擎
+      // ==========================================
+      var audioCtx = null, musicMaster = null;
+      var isMusicPlaying = false, musicTimer = null, noteCursor = 0;
+      var cueTimers = [];
+
+      var NOTE_FREQ = {
+        C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
+        C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, "F#4": 369.99, G4: 392.00, A4: 440.00, B4: 493.88,
+        C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, "F#5": 739.99, G5: 783.99, A5: 880.00, B5: 987.77, C6: 1046.50, D6: 1174.66, G6: 1567.98
+      };
+
+      var MELODY_SCORE = [
+        ["D4", "G3", 1.0], ["G4", "B3", 1.0], ["G4", null, 0.5], ["A4", null, 0.5], ["G4", "D3", 0.5], ["F#4", null, 0.5],
+        ["E4", "C3", 1.0], ["E4", "G3", 1.0], ["E4", null, 1.0],
+        ["A4", "F#4", 1.0], ["A4", null, 0.5], ["B4", null, 0.5], ["A4", "D3", 0.5], ["G4", null, 0.5],
+        ["F#4", "D3", 1.0], ["D4", "A3", 1.0], ["D4", null, 1.0],
+        ["B4", "G3", 1.0], ["B4", null, 0.5], ["C5", null, 0.5], ["B4", "D3", 0.5], ["A4", null, 0.5],
+        ["G4", "E3", 1.0], ["E4", "B3", 1.0], ["D4", null, 0.5], ["D4", null, 0.5],
+        ["E4", "C3", 1.0], ["A4", "D3", 1.0], ["F#4", "D3", 1.0],
+        ["G4", "G3", 2.2], [null, null, 0.8],
+        ["E5", "C4", 0.75], ["E5", null, 0.75], ["E5", "G3", 1.5],
+        ["E5", "C4", 0.75], ["E5", null, 0.75], ["E5", "G3", 1.5],
+        ["E5", "C4", 0.75], ["G5", "E4", 0.75], ["C5", "G3", 1.1], ["D5", null, 0.4],
+        ["E5", "C4", 2.4], [null, null, 0.6]
+      ];
+
+      function ensureAudio() {
+        if (audioCtx) return;
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        musicMaster = audioCtx.createGain();
+        musicMaster.gain.value = 0.30;
+
+        var delayL = audioCtx.createDelay();
+        var delayR = audioCtx.createDelay();
+        delayL.delayTime.value = 0.26;
+        delayR.delayTime.value = 0.40;
+        var fbGain = audioCtx.createGain();
+        fbGain.gain.value = 0.32;
+        var damp = audioCtx.createBiquadFilter();
+        damp.type = "lowpass";
+        damp.frequency.value = 2500;
+
+        musicMaster.connect(audioCtx.destination);
+        musicMaster.connect(delayL);
+        delayL.connect(damp);
+        damp.connect(delayR);
+        delayR.connect(fbGain);
+        fbGain.connect(delayL);
+        damp.connect(audioCtx.destination);
+        delayR.connect(audioCtx.destination);
+      }
+
+      function pluckCelestaNote(freq, gainLevel, duration) {
+        if (!audioCtx || !freq) return;
+        var now = audioCtx.currentTime;
+        var osc1 = audioCtx.createOscillator();
+        var osc2 = audioCtx.createOscillator();
+        osc1.type = "sine";
+        osc2.type = "sine";
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq * 2.0, now);
+
+        var env1 = audioCtx.createGain();
+        var env2 = audioCtx.createGain();
+        env1.gain.setValueAtTime(0.0001, now);
+        env1.gain.linearRampToValueAtTime(gainLevel, now + 0.012);
+        env1.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+        env2.gain.setValueAtTime(0.0001, now);
+        env2.gain.linearRampToValueAtTime(gainLevel * 0.24, now + 0.005);
+        env2.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+        osc1.connect(env1); osc2.connect(env2);
+        env1.connect(musicMaster); env2.connect(musicMaster);
+        osc1.start(now); osc2.start(now);
+        osc1.stop(now + duration + 0.05); osc2.stop(now + 0.26);
+      }
+
+      // 为 9s MVP 出场专门设计的卡点竖琴琶音 + 登顶重音风铃齐鸣！
+      function playCutsceneCinematicCue() {
+        if (!audioCtx) return;
+        for (var i = 0; i < cueTimers.length; i++) clearTimeout(cueTimers[i]);
+        cueTimers.length = 0;
+        clearTimeout(musicTimer);
+
+        var remainOffset = Math.max(0, cutsceneT);
+        function scheduleAt(sec, fn) {
+          var delayMs = (sec - remainOffset) * 1000;
+          if (delayMs >= -40) {
+            cueTimers.push(setTimeout(fn, Math.max(0, delayMs)));
+          }
+        }
+
+        // 0.1s: 星核苏醒空灵双音
+        scheduleAt(0.1, function () {
+          pluckCelestaNote(NOTE_FREQ.G5, 0.26, 2.0);
+          pluckCelestaNote(NOTE_FREQ.D6, 0.18, 2.2);
+        });
+
+        // 2.65s: 陨星掠地低音共鸣 + 螺旋冲天加速竖琴琶音
+        var harpScale = ["G3", "B3", "D4", "F#4", "G4", "B4", "D5", "F#5", "G5", "A5", "B5", "D6", "G6"];
+        scheduleAt(2.65, function () { pluckCelestaNote(NOTE_FREQ.G3, 0.36, 2.2); });
+        for (var k = 0; k < harpScale.length; k++) {
+          (function (idx, noteName) {
+            var tNote = 2.75 + (idx / harpScale.length) * 2.95;
+            scheduleAt(tNote, function () {
+              pluckCelestaNote(NOTE_FREQ[noteName], 0.16 + idx * 0.014, 1.4);
+            });
+          })(k, harpScale[k]);
+        }
+
+        // 6.32s: 超新星盛放辉煌大七和弦 + 闪烁风铃瀑布！
+        scheduleAt(6.32, function () {
+          var bloomChord = ["G3", "D4", "G4", "B4", "D5", "G5", "B5", "D6"];
+          for (var c = 0; c < bloomChord.length; c++) {
+            (function (n, d) {
+              setTimeout(function () { pluckCelestaNote(NOTE_FREQ[n], 0.26, 2.8); }, d);
+            })(bloomChord[c], c * 28);
+          }
+        });
+
+        // 8.2s: 无缝衔接到圣诞八音盒主旋律
+        scheduleAt(8.2, function () {
+          isMusicPlaying = true;
+          noteCursor = 0;
+          var btn = document.getElementById("btn-music");
+          btn.classList.add("active", "playing");
+          stepMusic();
+        });
+      }
+
+      function playFireworkChime() {
+        if (!isMusicPlaying || !audioCtx) return;
+        var notes = [1046.5, 1174.66, 1318.51, 1567.98];
+        pluckCelestaNote(notes[Math.floor(Math.random() * notes.length)], 0.09, 0.75);
+      }
+
+      function stepMusic() {
+        if (!isMusicPlaying) return;
+        var item = MELODY_SCORE[noteCursor];
+        noteCursor = (noteCursor + 1) % MELODY_SCORE.length;
+        if (item[0] && NOTE_FREQ[item[0]]) pluckCelestaNote(NOTE_FREQ[item[0]], 0.32, 1.85);
+        if (item[1] && NOTE_FREQ[item[1]]) pluckCelestaNote(NOTE_FREQ[item[1]], 0.15, 2.1);
+        musicTimer = setTimeout(stepMusic, item[2] * 340);
+      }
+
+      function toggleMusic() {
+        ensureAudio();
+        if (!audioCtx) return;
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        isMusicPlaying = !isMusicPlaying;
+        var btn = document.getElementById("btn-music");
+        btn.classList.toggle("active", isMusicPlaying);
+        btn.classList.toggle("playing", isMusicPlaying);
+        if (isMusicPlaying) {
+          if (isCutscene && cutsceneT < T_BLOOM) playCutsceneCinematicCue();
+          else stepMusic();
+        } else {
+          for (var i = 0; i < cueTimers.length; i++) clearTimeout(cueTimers[i]);
+          clearTimeout(musicTimer);
+        }
+      }
+
+      // ==========================================
+      // 11. UI 事件绑定
+      // ==========================================
+      document.getElementById("btn-replay").addEventListener("click", function () {
+        startCutscene(true);
+      });
+
+      document.getElementById("btn-hud-sound").addEventListener("click", function () {
+        ensureAudio();
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        isMusicPlaying = true;
+        document.getElementById("btn-music").classList.add("active", "playing");
+        document.getElementById("btn-hud-sound").textContent = "🎵 音效已开启";
+        playCutsceneCinematicCue();
+      });
+
+      document.getElementById("btn-hud-skip").addEventListener("click", skipCutscene);
+
+      var modeBtns = document.querySelectorAll("[data-mode]");
+      for (var i = 0; i < modeBtns.length; i++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            switchMode(Number(btn.getAttribute("data-mode")));
+          });
+        })(modeBtns[i]);
+      }
+
+      document.getElementById("btn-theme").addEventListener("click", function () {
+        currentThemeIdx = (currentThemeIdx + 1) % THEMES.length;
+        var th = THEMES[currentThemeIdx];
+        document.documentElement.style.setProperty("--accent", th.accentHex);
+        document.documentElement.style.setProperty("--accent-2", th.accent2Hex);
+        document.documentElement.style.setProperty("--accent-glow", th.glowRgba);
+        document.getElementById("theme-badge").textContent = "✦ STARFALL GENESIS · " + th.name + " ✦";
+      });
+
+      document.getElementById("btn-firework").addEventListener("click", function () {
+        if (currentMode === 0) launchRoyalFanSalvo();
+        else launchSalvo(4);
+      });
+
+      document.getElementById("btn-music").addEventListener("click", toggleMusic);
+
+      var zenTimer = null;
+      function toggleZenMode(force) {
+        var next = (typeof force === "boolean") ? force : !document.body.classList.contains("zen-mode");
+        document.body.classList.toggle("zen-mode", next);
+        var toast = document.getElementById("zen-toast");
+        clearTimeout(zenTimer);
+        if (next) {
+          toast.classList.add("visible");
+          zenTimer = setTimeout(function () { toast.classList.remove("visible"); }, 2600);
+        } else {
+          toast.classList.remove("visible");
+        }
+      }
+
+      document.getElementById("btn-zen").addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleZenMode();
+      });
+
+      window.addEventListener("keydown", function (e) {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (isCutscene) skipCutscene();
+          else switchMode(currentMode === 0 ? 1 : 0);
+        } else if (e.key === "Escape") {
+          if (document.body.classList.contains("zen-mode")) toggleZenMode(false);
+          document.getElementById("card-modal").classList.remove("open");
+        } else if (e.key && e.key.toLowerCase() === "r") {
+          startCutscene(true);
+        }
+      });
+
+      document.addEventListener("click", function (e) {
+        if (document.body.classList.contains("zen-mode") && e.clientY < 75 && e.clientX > window.innerWidth - 90) {
+          toggleZenMode(false);
+        }
+      });
+
+      // 圣诞贺卡与定制分享
+      var cardModal    = document.getElementById("card-modal");
+      var displayArea  = document.getElementById("card-display-area");
+      var editArea     = document.getElementById("card-edit-area");
+      var btnEditCard  = document.getElementById("btn-edit-card");
+      var heroSubtitle = document.getElementById("hero-subtitle");
+      var cardToText   = document.getElementById("card-to-text");
+      var cardBodyText = document.getElementById("card-body-text");
+      var cardFromText = document.getElementById("card-from-text");
+
+      var inputTitle = document.getElementById("input-title");
+      var inputTo    = document.getElementById("input-to");
+      var inputBody  = document.getElementById("input-body");
+      var inputFrom  = document.getElementById("input-from");
+
+      (function loadCustomWishFromHash() {
+        if (!location.hash || location.hash.length < 3 || typeof URLSearchParams === "undefined") return;
+        try {
+          var params = new URLSearchParams(location.hash.slice(1));
+          if (params.get("sub"))  heroSubtitle.textContent = params.get("sub");
+          if (params.get("to"))   cardToText.textContent   = params.get("to");
+          if (params.get("body")) cardBodyText.textContent = params.get("body");
+          if (params.get("from")) cardFromText.textContent = params.get("from");
+        } catch (_) {}
+      })();
+
+      document.getElementById("btn-card").addEventListener("click", function () { cardModal.classList.add("open"); });
+      document.getElementById("card-close").addEventListener("click", function () { cardModal.classList.remove("open"); });
+      cardModal.addEventListener("click", function (e) { if (e.target === cardModal) cardModal.classList.remove("open"); });
+
+      var isEditingCard = false;
+      btnEditCard.addEventListener("click", function () {
+        if (!isEditingCard) {
+          isEditingCard = true;
+          inputTitle.value = heroSubtitle.textContent;
+          inputTo.value    = cardToText.textContent;
+          inputBody.value  = cardBodyText.textContent;
+          inputFrom.value  = cardFromText.textContent;
+          displayArea.style.display = "none";
+          editArea.classList.add("active");
+          btnEditCard.textContent = "💾 保存祝福";
+        } else {
+          isEditingCard = false;
+          if (inputTitle.value.trim()) heroSubtitle.textContent = inputTitle.value.trim();
+          if (inputTo.value.trim())    cardToText.textContent   = inputTo.value.trim();
+          if (inputBody.value.trim())  cardBodyText.textContent = inputBody.value.trim();
+          if (inputFrom.value.trim())  cardFromText.textContent = inputFrom.value.trim();
+          if (typeof URLSearchParams !== "undefined") {
+            var params = new URLSearchParams({
+              sub: heroSubtitle.textContent, to: cardToText.textContent,
+              body: cardBodyText.textContent, from: cardFromText.textContent
+            });
+            history.replaceState(null, "", "#" + params.toString());
+          }
+          displayArea.style.display = "block";
+          editArea.classList.remove("active");
+          btnEditCard.textContent = "✏️ 定制祝福";
+        }
+      });
+
+      document.getElementById("btn-card-firework").addEventListener("click", function () {
+        if (isEditingCard) btnEditCard.click();
+        cardModal.classList.remove("open");
+        launchRoyalFanSalvo();
+      });
+
+      // ==========================================
+      // 12. 主渲染循环（6 大图层精密合成）
+      // ==========================================
+      var maxEnabledAttrib = 0;
+      function resetVertexAttribs() {
+        for (var i = 0; i <= maxEnabledAttrib; i++) gl.disableVertexAttribArray(i);
+        maxEnabledAttrib = 0;
+      }
+      function enableAttrib(loc) {
+        if (loc < 0) return;
+        gl.enableVertexAttribArray(loc);
+        if (loc > maxEnabledAttrib) maxEnabledAttrib = loc;
+      }
+
+      function projectPointToUv(x, y, z, m) {
+        var cx = m[0] * x + m[4] * y + m[8]  * z + m[12];
+        var cy = m[1] * x + m[5] * y + m[9]  * z + m[13];
+        var cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+        if (cw <= 0.1) return [0.5, 0.5, 0];
+        var u = (cx / cw) * 0.5 + 0.5;
+        var v = (cy / cw) * 0.5 + 0.5;
+        var inView = (u > -0.15 && u < 1.15 && v > -0.15 && v < 1.15) ? 1.0 : 0.0;
+        return [u, v, inView];
+      }
+
+      var lastTime = performance.now();
+      var elapsed = 0;
+
+      function renderLoop(now) {
+        requestAnimationFrame(renderLoop);
+        syncCanvasSize();
+
+        var rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // 第三幕高潮皇家礼花绽放时触发「0.32x 子弹时间慢动作（Bullet-Time）」！
+        var fxTimeScale = 1.0;
+        if (isCutscene && cutsceneT > 6.82 && cutsceneT < 8.35) {
+          var bt = smoothstep(6.82, 7.05, cutsceneT) * (1.0 - smoothstep(7.95, 8.35, cutsceneT));
+          fxTimeScale = 1.0 - bt * 0.68;
+        }
+
+        elapsed += rawDt * fxTimeScale;
+
+        // 色盘平滑插值
+        var targetTheme = THEMES[currentThemeIdx];
+        var cLerp = Math.min(1, rawDt * 3.5);
+        lerpArr(livePalette.foliageA, targetTheme.foliageA, cLerp);
+        lerpArr(livePalette.foliageB, targetTheme.foliageB, cLerp);
+        lerpArr(livePalette.ribbon,   targetTheme.ribbon,   cLerp);
+        lerpArr(livePalette.trail2,   targetTheme.trail2,   cLerp);
+        lerpArr(livePalette.jewel,    targetTheme.jewel,    cLerp);
+        lerpArr(livePalette.crystal,  targetTheme.crystal,  cLerp);
+        lerpArr(livePalette.star,     targetTheme.star,     cLerp);
+        lerpArr(livePalette.auroraA,  targetTheme.auroraA,  cLerp);
+        lerpArr(livePalette.auroraB,  targetTheme.auroraB,  cLerp);
+
+        // ---------------- MVP 出场时间轴驱动 ----------------
+        var igniteY = 10.0;
+        var hitStopDim = 0.0;
+        var bloomWaveY = -12.0;
+        var bloomDone = 1.0;
+        var astrolabeAlpha = 1.0;
+        var shockR1 = 0.0, shockA1 = 0.0;
+        var shockR2 = 0.0, shockA2 = 0.0;
+        var supernovaFlash = 0.0;
+        var trailAlpha = 0.0;
+        var starMeshScale = 1.0;
+        var starMeshAlpha = 1.0;
+        var extraHeads = [];
+
+        if (isCutscene) {
+          cutsceneT += rawDt;
+
+          var comets = evalCometPositions(cutsceneT);
+          var dirPose = evalDirectorCamera(cutsceneT, comets);
+          activeEye = dirPose.eye;
+          activeTarget = dirPose.target;
+          camRoll = dirPose.roll;
+          camFovDeg = dirPose.fov;
+
+          // 第一幕：高空引路星内吸星尘蓄力 (0.0s..1.65s)
+          if (cutsceneT < T_AWAKE_END) {
+            var chargeP = smoothstep(0.0, T_AWAKE_END, cutsceneT);
+            var sA = comets.posA;
+            if (Math.random() < 0.85) {
+              for (var c = 0; c < 3; c++) {
+                var u = Math.random() * 2 - 1;
+                var phi = Math.random() * Math.PI * 2;
+                var rad = 2.2 + Math.random() * 2.5;
+                var s = Math.sqrt(1 - u * u);
+                var ox = s * Math.cos(phi) * rad, oy = u * rad, oz = s * Math.sin(phi) * rad;
+                spawnSpark(
+                  sA[0] + ox, sA[1] + oy, sA[2] + oz,
+                  -ox * 2.1, -oy * 2.1, -oz * 2.1,
+                  livePalette.ribbon[0], livePalette.ribbon[1], livePalette.ribbon[2],
+                  3.2 + chargeP * 2.0, 0.46, 0.98, 0.0, false
+                );
+              }
+            }
+            extraHeads.push({
+              x: sA[0], y: sA[1], z: sA[2],
+              r: livePalette.star[0], g: livePalette.star[1], b: livePalette.star[2],
+              size: 16.0 + chargeP * 18.0 + Math.sin(cutsceneT * 24.0) * 3.0,
+              alpha: smoothstep(0.0, 0.35, cutsceneT)
+            });
+          }
+
+          // 彗星拖尾采样与火星飞溅 (1.55s..6.32s)
+          if (cutsceneT >= 1.50 && cutsceneT < T_BLOOM + 0.45) {
+            if (cutsceneT < T_BLOOM) {
+              trailHistoryA.unshift([comets.posA[0], comets.posA[1], comets.posA[2]]);
+              if (trailHistoryA.length > TRAIL_LEN) trailHistoryA.pop();
+
+              extraHeads.push({
+                x: comets.posA[0], y: comets.posA[1], z: comets.posA[2],
+                r: 1.0, g: 0.95, b: 0.76,
+                size: 26.0, alpha: 1.0
+              });
+
+              for (var s = 0; s < 2; s++) {
+                spawnSpark(
+                  comets.posA[0], comets.posA[1], comets.posA[2],
+                  (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4,
+                  livePalette.ribbon[0], livePalette.ribbon[1], livePalette.ribbon[2],
+                  3.2, 0.38, 0.92, 1.2, false
+                );
+              }
+
+              if (comets.posB) {
+                trailHistoryB.unshift([comets.posB[0], comets.posB[1], comets.posB[2]]);
+                if (trailHistoryB.length > TRAIL_LEN) trailHistoryB.pop();
+
+                extraHeads.push({
+                  x: comets.posB[0], y: comets.posB[1], z: comets.posB[2],
+                  r: livePalette.trail2[0], g: livePalette.trail2[1], b: livePalette.trail2[2],
+                  size: 22.0, alpha: 0.95
+                });
+
+                spawnSpark(
+                  comets.posB[0], comets.posB[1], comets.posB[2],
+                  (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 2.2,
+                  livePalette.trail2[0], livePalette.trail2[1], livePalette.trail2[2],
+                  3.0, 0.35, 0.92, 1.2, false
+                );
+              }
+            }
+            trailAlpha = 1.0 - smoothstep(T_BLOOM - 0.05, T_BLOOM + 0.42, cutsceneT);
+          }
+
+          // 2.65s 陨星掠地炸开星盘冲击波
+          if (cutsceneT >= T_IMPACT && !groundImpactFired) {
+            groundImpactFired = true;
+            for (var k = 0; k < 75; k++) {
+              var ang = (k / 75) * Math.PI * 2;
+              var spd = 4.5 + Math.random() * 4.0;
+              spawnSpark(
+                Math.cos(ang) * 5.8, TREE_BASE_Y + 0.1, Math.sin(ang) * 5.8,
+                Math.cos(ang) * spd, 1.8 + Math.random() * 2.8, Math.sin(ang) * spd,
+                livePalette.ribbon[0], livePalette.ribbon[1], livePalette.ribbon[2],
+                3.6, 0.65 + Math.random() * 0.4, 0.94, 4.0, false
+              );
+            }
+          }
+
+          // 逐层唤醒高度与冲击波参数计算
+          if (cutsceneT < T_IMPACT) {
+            igniteY = -9.5;
+            astrolabeAlpha = 0.0;
+          } else if (cutsceneT < T_APEX) {
+            igniteY = comets.posA[1] + 0.25;
+            astrolabeAlpha = smoothstep(T_IMPACT, T_IMPACT + 0.7, cutsceneT);
+          } else {
+            igniteY = 9.0;
+            astrolabeAlpha = 1.0;
+          }
+
+          // 地面冲击波 #1 (2.65s..4.0s)
+          if (cutsceneT >= T_IMPACT && cutsceneT < T_IMPACT + 1.4) {
+            var p1 = (cutsceneT - T_IMPACT) / 1.4;
+            shockR1 = 1.0 + p1 * 16.5;
+            shockA1 = (1.0 - p1) * 0.95;
+          }
+
+          // 登顶屏息顿帧微压暗 (5.85s..6.32s)
+          if (cutsceneT >= T_APEX && cutsceneT < T_BLOOM) {
+            hitStopDim = Math.sin(((cutsceneT - T_APEX) / (T_BLOOM - T_APEX)) * Math.PI);
+            supernovaFlash = smoothstep(T_APEX + 0.15, T_BLOOM, cutsceneT) * 0.55;
+          }
+
+          // 6.32s 超新星轰然绽放！
+          if (cutsceneT < T_BLOOM) {
+            bloomWaveY = 9.5;
+            bloomDone = 0.0;
+            starMeshAlpha = smoothstep(T_APEX, T_BLOOM, cutsceneT) * 0.6;
+            starMeshScale = mix(0.2, 0.55, smoothstep(T_APEX, T_BLOOM, cutsceneT));
+          } else {
+            if (!bloomTriggered) {
+              bloomTriggered = true;
+              // 树顶超新星金色粒子环爆发 + 背后 7 枚皇家扇形礼花齐射！
+              for (var b = 0; b < 110; b++) {
+                var u = Math.random() * 2 - 1;
+                var phi = Math.random() * Math.PI * 2;
+                var s = Math.sqrt(1 - u * u);
+                var spd = 5.5 + Math.random() * 6.0;
+                spawnSpark(
+                  0, STAR_Y, 0,
+                  s * Math.cos(phi) * spd, u * spd + 1.2, s * Math.sin(phi) * spd,
+                  1.0, 0.90, 0.52, 4.8, 1.1 + Math.random() * 0.6, 0.95, 2.6, true
+                );
+              }
+              launchRoyalFanSalvo(camYaw + 0.12);
+            }
+
+            var postB = cutsceneT - T_BLOOM;
+            bloomWaveY = 7.2 - (postB / 0.68) * 17.5; // 0.68 秒席卷全树到底座！
+            bloomDone = smoothstep(0.0, 0.55, postB);
+            supernovaFlash = Math.exp(-postB * 4.2) * 1.35;
+
+            // 冲击波触达地面时激发地面黄金光环 #2
+            if (postB > 0.52 && postB < 2.1) {
+              var p2 = (postB - 0.52) / 1.58;
+              shockR2 = 0.8 + p2 * 17.5;
+              shockA2 = (1.0 - p2) * 1.0;
+            }
+
+            // 3D 实体切面主星弹性绽放
+            var sProg = clamp(postB / 0.55, 0, 1);
+            starMeshScale = 1.0 + Math.sin(sProg * Math.PI) * 0.35 * (1.0 - sProg * 0.5);
+            starMeshAlpha = 1.0;
+          }
+
+          if (cutsceneT >= T_UI_REVEAL && !uiRevealed) {
+            uiRevealed = true;
+            document.body.classList.remove("cutscene-active", "cutscene-hiding-ui");
+          }
+
+          if (cutsceneT >= T_CUTSCENE_END) {
+            isCutscene = false;
+            trailHistoryA.length = 0;
+            trailHistoryB.length = 0;
+          }
+        } else {
+          // 自由观赏与形态切换模式
+          if (transition < 1.0) {
+            transition = Math.min(1.0, transition + rawDt * transitionSpeed);
+          }
+          if (!isDragging) {
+            targetYaw += rawDt * 0.18;
+          }
+          camYaw   += (targetYaw   - camYaw)   * Math.min(1, rawDt * 6.0);
+          camPitch += (targetPitch - camPitch) * Math.min(1, rawDt * 6.0);
+          camDist  += (targetDist  - camDist)  * Math.min(1, rawDt * 6.5);
+          camRoll  += (0.0 - camRoll) * Math.min(1, rawDt * 5.0);
+          camFovDeg += (50.0 - camFovDeg) * Math.min(1, rawDt * 5.0);
+
+          var cosP = Math.cos(camPitch);
+          activeEye = [
+            Math.sin(camYaw) * cosP * camDist,
+            Math.sin(camPitch) * camDist + LOOK_CENTER_Y,
+            Math.cos(camYaw) * cosP * camDist
+          ];
+          activeTarget = [0, LOOK_CENTER_Y, 0];
+
+          var easeT = transition * transition * (3 - 2 * transition);
+          var treeVis = fromWeights[0] + (toWeights[0] - fromWeights[0]) * easeT;
+          astrolabeAlpha = treeVis;
+          starMeshAlpha = treeVis;
+          starMeshScale = treeVis;
+        }
+
+        mat4Perspective(projMat, camFovDeg * Math.PI / 180, renderW / Math.max(renderH, 1), 0.4, 140.0);
+        mat4LookAtRoll(viewMat, activeEye, activeTarget, camRoll);
+        mat4Multiply(projViewMat, projMat, viewMat);
+
+        var activeFxCount = updateFx(rawDt * fxTimeScale, extraHeads);
+
+        // 计算树顶（或引路主星）屏幕投影，用于宽银幕横斩镜头光斑
+        var flareWorld = (isCutscene && cutsceneT < T_APEX) ? evalCometPositions(cutsceneT).posA : [0, STAR_Y, 0];
+        var apexProj = projectPointToUv(flareWorld[0], flareWorld[1], flareWorld[2], projViewMat);
+        var easeMode = transition * transition * (3 - 2 * transition);
+        var treeWeightNow = fromWeights[0] + (toWeights[0] - fromWeights[0]) * easeMode;
+        var apexFlareVis = apexProj[2] * (isCutscene ? 1.0 : treeWeightNow) * (0.85 + 0.15 * Math.sin(elapsed * 3.4));
+
+        var approxYaw = Math.atan2(activeEye[0], activeEye[2]);
+
+        // ================ 开始 6 层硬件 MSAA 4K 直出绘制 ================
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, renderW, renderH);
+
+        // Pass 1: 黑丝绒星空 + 清透极光 + 宽银幕横斩金芒
+        gl.disable(gl.BLEND);
+        resetVertexAttribs();
+        gl.useProgram(progSky);
+        var locQ = gl.getAttribLocation(progSky, "aQuadPos");
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+        enableAttrib(locQ);
+        gl.vertexAttribPointer(locQ, 2, gl.FLOAT, false, 0, 0);
+
+        gl.uniform1f(gl.getUniformLocation(progSky, "uTime"), elapsed);
+        gl.uniform2f(gl.getUniformLocation(progSky, "uResolution"), renderW, renderH);
+        gl.uniform3fv(gl.getUniformLocation(progSky, "uAuroraA"), livePalette.auroraA);
+        gl.uniform3fv(gl.getUniformLocation(progSky, "uAuroraB"), livePalette.auroraB);
+        gl.uniform1f(gl.getUniformLocation(progSky, "uCameraYaw"), approxYaw);
+        gl.uniform2f(gl.getUniformLocation(progSky, "uApexScreenUv"), apexProj[0], apexProj[1]);
+        gl.uniform1f(gl.getUniformLocation(progSky, "uApexFlare"), apexFlareVis);
+        gl.uniform1f(gl.getUniformLocation(progSky, "uSupernovaFlash"), supernovaFlash);
+        gl.uniform3fv(gl.getUniformLocation(progSky, "uStarTint"), livePalette.star);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        // Pass 2: 3D 透视神圣星盘法阵与地面冲击波光环
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+        if (astrolabeAlpha > 0.005 || shockA1 > 0.005 || shockA2 > 0.005) {
+          resetVertexAttribs();
+          gl.useProgram(progFloor);
+          var locF = gl.getAttribLocation(progFloor, "aFloorXZ");
+          gl.bindBuffer(gl.ARRAY_BUFFER, floorVBO);
+          enableAttrib(locF);
+          gl.vertexAttribPointer(locF, 2, gl.FLOAT, false, 0, 0);
+
+          gl.uniformMatrix4fv(gl.getUniformLocation(progFloor, "uProjView"), false, projViewMat);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uFloorY"), TREE_BASE_Y - 0.05);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uTime"), elapsed);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uAstrolabeAlpha"), astrolabeAlpha);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uShockRadius1"), shockR1);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uShockAlpha1"), shockA1);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uShockRadius2"), shockR2);
+          gl.uniform1f(gl.getUniformLocation(progFloor, "uShockAlpha2"), shockA2);
+          gl.uniform3fv(gl.getUniformLocation(progFloor, "uGoldCol"), livePalette.ribbon);
+          gl.uniform3fv(gl.getUniformLocation(progFloor, "uAccentCol"), livePalette.foliageA);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        // Pass 3: 24,500 颗 4K 微晶粒子（逐层唤醒 + 冲击波弹性绽放）
+        resetVertexAttribs();
+        gl.useProgram(progParticle);
+
+        function bindPAttr(buf, name, size) {
+          var loc = gl.getAttribLocation(progParticle, name);
+          if (loc < 0) return;
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          enableAttrib(loc);
+          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+        }
+        bindPAttr(vboTreePos,   "aTreePos",   3);
+        bindPAttr(vboNebulaPos, "aNebulaPos", 3);
+        bindPAttr(vboHeartPos,  "aHeartPos",  3);
+        bindPAttr(vboMeta,      "aMeta",      4);
+        bindPAttr(vboSeed,      "aSeed",      3);
+
+        gl.uniformMatrix4fv(gl.getUniformLocation(progParticle, "uProjView"), false, projViewMat);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uTime"), elapsed);
+        gl.uniform2f(gl.getUniformLocation(progParticle, "uResolution"), renderW, renderH);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uFromWeights"), fromWeights);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uToWeights"), toWeights);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uTransition"), transition);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uSwirlDir"), swirlDir);
+
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uCutsceneActive"), isCutscene ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uIgniteY"), igniteY);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uHitStopDim"), hitStopDim);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uBloomWaveY"), bloomWaveY);
+        gl.uniform1f(gl.getUniformLocation(progParticle, "uBloomDone"), bloomDone);
+
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColFoliageA"), livePalette.foliageA);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColFoliageB"), livePalette.foliageB);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColRibbon"),   livePalette.ribbon);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColJewel"),    livePalette.jewel);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColCrystal"),  livePalette.crystal);
+        gl.uniform3fv(gl.getUniformLocation(progParticle, "uColStar"),     livePalette.star);
+
+        gl.drawArrays(gl.POINTS, 0, TOTAL_PARTICLES);
+
+        // Pass 4: 3D 实体钻石切面伯利恒主星
+        if (starMeshAlpha > 0.01 && starMeshScale > 0.02) {
+          resetVertexAttribs();
+          gl.useProgram(progStarMesh);
+
+          var locSV = gl.getAttribLocation(progStarMesh, "aStarVert");
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboStarVert);
+          enableAttrib(locSV);
+          gl.vertexAttribPointer(locSV, 3, gl.FLOAT, false, 0, 0);
+
+          var locSN = gl.getAttribLocation(progStarMesh, "aStarNorm");
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboStarNorm);
+          enableAttrib(locSN);
+          gl.vertexAttribPointer(locSN, 3, gl.FLOAT, false, 0, 0);
+
+          var cdx = activeEye[0], cdy = activeEye[1] - STAR_Y, cdz = activeEye[2];
+          gl.uniformMatrix4fv(gl.getUniformLocation(progStarMesh, "uProjView"), false, projViewMat);
+          gl.uniform1f(gl.getUniformLocation(progStarMesh, "uStarScale"), starMeshScale);
+          gl.uniform1f(gl.getUniformLocation(progStarMesh, "uStarSpin"), elapsed * 0.65);
+          gl.uniform1f(gl.getUniformLocation(progStarMesh, "uStarCenterY"), STAR_Y);
+          gl.uniform3fv(gl.getUniformLocation(progStarMesh, "uStarCol"), livePalette.star);
+          gl.uniform3f(gl.getUniformLocation(progStarMesh, "uCamDir"), cdx, cdy, cdz);
+          gl.uniform1f(gl.getUniformLocation(progStarMesh, "uStarAlpha"), starMeshAlpha);
+
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+          gl.drawArrays(gl.TRIANGLES, 0, starVertCount);
+          gl.disable(gl.CULL_FACE);
+        }
+
+        // Pass 5: 双生流光彗星 3D 丝绸光带网格
+        if (trailAlpha > 0.01) {
+          gl.blendFunc(gl.ONE, gl.ONE);
+          resetVertexAttribs();
+          gl.useProgram(progRibbon);
+          gl.uniformMatrix4fv(gl.getUniformLocation(progRibbon, "uProjView"), false, projViewMat);
+          gl.uniform1f(gl.getUniformLocation(progRibbon, "uTime"), elapsed);
+
+          var locRUv = gl.getAttribLocation(progRibbon, "aRibbonUv");
+          var locRP  = gl.getAttribLocation(progRibbon, "aRibbonPos");
+
+          var vCountA = updateRibbonMesh(trailHistoryA, ribbonPosDataA, activeEye, 0.44);
+          if (vCountA >= 4) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonUv);
+            enableAttrib(locRUv);
+            gl.vertexAttribPointer(locRUv, 2, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonPosA);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribbonPosDataA.subarray(0, vCountA * 3));
+            enableAttrib(locRP);
+            gl.vertexAttribPointer(locRP, 3, gl.FLOAT, false, 0, 0);
+
+            gl.uniform3fv(gl.getUniformLocation(progRibbon, "uTrailCol"), livePalette.ribbon);
+            gl.uniform1f(gl.getUniformLocation(progRibbon, "uTrailAlpha"), trailAlpha);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, vCountA);
+          }
+
+          var vCountB = updateRibbonMesh(trailHistoryB, ribbonPosDataB, activeEye, 0.36);
+          if (vCountB >= 4) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonUv);
+            enableAttrib(locRUv);
+            gl.vertexAttribPointer(locRUv, 2, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, vboRibbonPosB);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribbonPosDataB.subarray(0, vCountB * 3));
+            enableAttrib(locRP);
+            gl.vertexAttribPointer(locRP, 3, gl.FLOAT, false, 0, 0);
+
+            gl.uniform3fv(gl.getUniformLocation(progRibbon, "uTrailCol"), livePalette.trail2);
+            gl.uniform1f(gl.getUniformLocation(progRibbon, "uTrailAlpha"), trailAlpha * 0.92);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, vCountB);
+          }
+        }
+
+        // Pass 6: 引路星芒核与子弹时间皇家扇形礼花
+        if (activeFxCount > 0) {
+          gl.blendFunc(gl.ONE, gl.ONE);
+          resetVertexAttribs();
+          gl.useProgram(progFx);
+
+          var locPos = gl.getAttribLocation(progFx, "aFxPos");
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboFxPos);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, fxPosData.subarray(0, activeFxCount * 3));
+          enableAttrib(locPos);
+          gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+          var locCol = gl.getAttribLocation(progFx, "aFxColor");
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboFxCol);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, fxColData.subarray(0, activeFxCount * 3));
+          enableAttrib(locCol);
+          gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, 0, 0);
+
+          var locMeta = gl.getAttribLocation(progFx, "aFxMeta");
+          gl.bindBuffer(gl.ARRAY_BUFFER, vboFxMeta);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, fxMetaData.subarray(0, activeFxCount * 2));
+          enableAttrib(locMeta);
+          gl.vertexAttribPointer(locMeta, 2, gl.FLOAT, false, 0, 0);
+
+          gl.uniformMatrix4fv(gl.getUniformLocation(progFx, "uProjView"), false, projViewMat);
+          gl.uniform2f(gl.getUniformLocation(progFx, "uResolution"), renderW, renderH);
+
+          gl.drawArrays(gl.POINTS, 0, activeFxCount);
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
